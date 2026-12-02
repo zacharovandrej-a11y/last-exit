@@ -251,7 +251,8 @@ function stepBullets(dt) {
   for (let i = tracers.length - 1; i >= 0; i--) { const b = tracers[i]; b.s += b.v * dt; const ev = b.ev;
     if (ev) { // мои пули: применяем попадания по мере полёта
       while (ev.glass.length && ev.glass[0][0] <= b.s) { const o = ev.glass.shift()[1]; if (!o.broken) { o.broken = true; G3.breakGlass(o.id, objs); outGlass.push(o.id); sfx('glass', .7); } }
-      while (ev.hits.length && ev.hits[0][0] <= b.s) { const [t, z, dmg, g] = ev.hits.shift(); outHits.push([z.id, dmg, g]); popDmg(z, dmg); const zz = zst.get(z.id); ZFX.hit(add(b.from, b.d, t), b.d, g, zz || z); if (zz) zz.kick = Math.min(1, (zz.kick || 0) + .5); sfx('hit', .5); }
+      while (ev.hits.length && ev.hits[0][0] <= b.s) { const [t, z, dmg, g] = ev.hits.shift(); outHits.push([z.id, dmg, g]); popDmg(z, dmg); const zz = zst.get(z.id); const hp_ = add(b.from, b.d, t); ZFX.hit(hp_, b.d, g, zz || z); if (zz) zz.kick = Math.min(1, (zz.kick || 0) + .3 + (b.W.kb || 8) / 40); sfx('hit', .5);
+        if (b.W.plasma) { G3.flash(hp_, 26, 26, 0x60c8ff); G3.debris(hp_, 26, 3, 0x8ff4ff, 110, 1); } else if (b.W.trail === 3) G3.flash(hp_, 26, 30, 0xd8f8ff); else if (b.W.pel > 1 && t < 120) G3.debris(hp_, 22, 2, 0x7a0a08, 90, 1.6); }
     }
     if (!b.done && b.s >= b.end) { b.done = true; const e = add(b.from, b.d, b.end);
       if (ev && ev.boom) { for (const h of ev.boom.hits) outHits.push(h); for (const o of ev.boom.obj) outObj.push(o); ZFX.boom(e, b.W.boom); outBooms.push([Math.round(e[0]), Math.round(e[1])]); sfx('boom', 1); shake = Math.max(shake, 6); }
