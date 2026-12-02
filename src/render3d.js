@@ -652,6 +652,8 @@ void main(){
     sandbag: (w, h, o) => { const n = Math.max(3, Math.round(w / 14)), bw = w / n, r = [], T_ = [0x8a7a58, 0x7d6e4e, 0x948463, 0x6f6448, 0x857552, 0x9a8a68]; let q = o.id * 7;
       for (let row = 0; row < 3; row++) { const m = row % 2 ? n - 1 : n; for (let i = 0; i < m; i++) { q = (q * 31 + 7) % 997; const j = q / 997; r.push([PROP.bag, T_[q % 6], M(-w / 2 + bw * (i + .5 + (row % 2 ? .5 : 0)) + (j - .5) * 1.4, 3.4 + row * 5.6, (j - .5) * 1.6, bw * .54, 3.1, h * .46, (j - .5) * .16)]); } } return r; },
     jersey: (w, h) => [[PROP.jerseyG, 0xffffff, M(0, 0, 0, w / 58, 1, 1)]],
+    shut: (w, h, o) => { const r = [[geo.box, 0x2e241a, M(0, 33, 0, w - 6, 66, 5)]], C = [0x6b5238, 0x5a4430, 0x7a5e40, 0x4f3c2a]; // заколоченная дверь: полотно и доски внахлёст
+      [[14, .06], [30, -.1], [47, .12], [60, -.05]].forEach(([y, t], i) => r.push([geo.box, C[(o.id + i) % 4], M(0, y, 0, w + 4, 7, 9, 0, t)])); return r; },
     billboard: (w) => [[geo.box, 0x55595e, M(-w * .3, 22, 0, 3, 44, 3)], [geo.box, 0x55595e, M(w * .3, 22, 0, 3, 44, 3)], [geo.box, 0xf2f0ea, M(0, 56, 0, w, 32, 3)], [geo.box, 0x3d8bff, M(0, 56, 1.8, w * .9, 26, .6)], [geo.box, 0xffd43b, M(-w * .1, 62, 2.3, w * .55, 4, .4)], [geo.box, 0xffffff, M(0, 54, 2.3, w * .7, 3, .4)], [geo.box, 0xffffff, M(-w * .08, 48, 2.3, w * .5, 3, .4)], [geo.box, 0xff5a5a, M(0, 56, -1.8, w * .9, 26, .6)], [geo.box, 0xffffff, M(w * .05, 60, -2.3, w * .6, 4, .4)], [geo.box, 0xffd43b, M(0, 50, -2.3, w * .4, 3, .4)]],
   };
   // лёгкая разница в размерах деревьев и камней
@@ -683,7 +685,7 @@ void main(){
     const plan = {};
     for (const o of objs) if (o.win && rh(o.id, 3) < .45) { o.broken = true; glassBroken.add(o.id); } // выбитые стёкла с самого начала
     for (const o of objs) {
-      const ty = o.type === 'tree' && rh(o.id, 1) < .38 ? 'deadtree' : o.type, f = PARTS[ty]; if (!f) continue; const parts = f(o.w, o.h, o);
+      if (o.ins) continue; const ty = o.type === 'tree' && rh(o.id, 1) < .38 ? 'deadtree' : o.type, f = PARTS[ty]; if (!f) continue; const parts = f(o.w, o.h, o);
       for (const [g, col, lm] of parts) {
         const bark = g.userData.bark || g === geo.cyl6 && (ty === 'tree' || ty === 'pine' || ty === 'deadtree');
         const surface = col === 'crate' ? 'crate' : col === 'leaf' || col === 'leaf2' || col === 'leafTip' || col === 'pine' || g.userData.foliage ? 'foliage' : bark ? 'bark' : 'plain';
@@ -1658,12 +1660,12 @@ void main(){
     // дома: завалы у стен, сгоревшие — копоть вокруг, огонь в окнах и дым над крышей
     for (const b of Bl) { if (b.kind && b.kind.startsWith('ch')) continue; const burnt = b.burnt, n = burnt ? 3 : R() < .45 ? 1 : 0;
       for (let i = 0; i < n; i++) { const sx = R() < .5 ? -1 : 1, sy = R() < .5 ? -1 : 1, c = add(add(b.p, b.u, sx * (b.w / 2 + 16)), b.v, sy * (b.h / 2 * R() + 10)); pile(c, burnt ? 18 : 12, burnt ? 22 : 15); }
-      if (burnt) { dec.push([b.p[0], b.p[1], Math.max(b.w, b.h) * 1.5, 'scorch', 0x16100c, .55, R() * 6.28, 1]); plumeSrc.push({ p: b.p, big: 1.3, seed: R() });
-        const ws = b.walls.map(i => objs[i]).filter(o => o && o.win); for (let i = 0; i < Math.min(2, ws.length); i++) { const o = ws[Math.floor(R() * ws.length)]; fireSpots.push({ p: o.p, h: 30, n: 2, s: 1, id: o.id, win: 1 }); } } }
+      if (burnt) { dec.push([b.p[0], b.p[1], Math.max(b.w, b.h) * 1.5, 'scorch', 0x16100c, .55, R() * 6.28, 1]); R(); /* дома не горят и не дымят (с 02.12) */
+        const ws = b.walls.map(i => objs[i]).filter(o => o && o.win); for (let i = 0; i < Math.min(2, ws.length); i++) { const o = ws[Math.floor(R() * ws.length)]; void o; } } }
     // машины и бочки: сгоревшие остовы дымят, часть ещё горит
     for (const o of objs) { const wk = wreckOf(o);
       if (wk >= 2) { dec.push([o.p[0], o.p[1], 90 + R() * 30, 'scorch', 0x16100c, .7, R() * 6.28, 1]); if (rh(o.id, 12) < .45) { fireSpots.push({ p: o.p, h: wk === 3 ? 34 : 38, n: 3, s: 1.1, id: o.id }); plumeSrc.push({ p: o.p, big: 1, seed: R(), id: o.id }); } }
-      else if (o.type === 'barrel' && o.fire) fireSpots.push({ p: o.p, h: 27, n: 2, s: .48, id: o.id }); }
+      /* бочки-костры больше не горят: огонь только у подорванных машин */ }
     for (const o of objs) if (o.type === 'tree' && rh(o.id, 1) >= .38) dec.push([o.p[0] + (R() - .5) * 8, o.p[1] + (R() - .5) * 8, o.w * (1.5 + R() * .6), 'b2', [0x6a5a2a, 0x7a5a26, 0x5a5228][o.id % 3], .32, R() * 6.28, 1]); // опавшая листва
     // подпалины и мусор по всей карте
     for (let i = 0; i < 160; i++) { const p = rndMap(rnd, 120); if (bldAt(Bl, p) >= 0) continue; if (R() < .5) dec.push([p[0], p[1], 40 + R() * 90, 'scorch', 0x16100c, .45, R() * 6.28, 1]); else if (okAt(p, 5)) junk(p); }

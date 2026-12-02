@@ -103,7 +103,7 @@ const OT = {
   house: { s: 0 }, car: { s: 1, hp: 160 }, truck: { s: 1, hp: 240 }, crate: { s: 0, hp: 45 }, wall: { s: 1 }, igloo: { s: 0 }, tent: { s: 1 },
   bw: { s: 1 }, furn: { s: 1, pass: 1 }, barrel: { s: 0, hp: 30 }, fence: { s: 1, pass: 1 }, bush: { s: 0, nc: 1, pass: 1 },
   grave: { s: 1, pass: 1 }, deadtree: { s: 0 }, ifence: { s: 1, pass: 1 }, antenna: { s: 0, pass: 1 }, billboard: { s: 1 }, dish: { s: 0, pass: 1 }, junk: { s: 0 }, shed: { s: 1 },
-  sandbag: { s: 1, pass: 1 }, jersey: { s: 1 }, bus: { s: 1, hp: 320 }, // bus — брошенные автобусы // баррикады: мешки (пули пролетают, ранние зомби не перелезают) и бетонные блоки
+  shut: { s: 1 }, sandbag: { s: 1, pass: 1 }, jersey: { s: 1 }, bus: { s: 1, hp: 320 }, // bus — брошенные автобусы // баррикады: мешки (пули пролетают, ранние зомби не перелезают) и бетонные блоки
 };
 // здания: план из комнат (BSP-деление), двери между комнатами, окна (пули и взгляд проходят, человек — нет)
 // style: стены/пол/крыша; hall — большой зал без деления; maxRoom — размер комнаты
@@ -426,6 +426,10 @@ function genWorld() {
   // убираем «лишнюю» мебель и перенумеровываем
   const keep = objs.filter(o => !o.gone), idm = new Map(); objs.length = 0; keep.forEach((o, i) => { idm.set(o.id, i); o.id = i; objs.push(o); });
   for (const b of blds) { b.walls = b.walls.map(i => idm.get(i)); b.furn = b.furn.filter(i => idm.has(i)).map(i => idm.get(i)); if (b.altar !== undefined) b.altar = idm.get(b.altar); if (b.box !== undefined) b.box = idm.get(b.box); }
+  // дома заколочены (с 02.12): в двери — доски (`shut`), внутрь не зайти; интерьер остаётся для столкновений, но не рисуется (`ins`). Штабы-церкви открыты.
+  for (const b of blds) { if (BKIND[b.kind].church !== undefined) continue; b.shut = 1; const ED = BKIND[b.kind].door || DOOR;
+    for (const d of b.doors) { const n = norm(sub(d.o, d.i)), c = add(d.i, n, 28), w = perp(n); const o = putA('shut', c, ED + 8, WALLT + 6, Math.atan2(w[1], w[0])); o.bid = b.id; }
+    for (const id of b.furn) objs[id].ins = 1; }
   objs.blds = blds; objs.churches = churches; objs.roads = roads.map(r => ({ k: r.k, w: r.w, pts: r.pts })); gridBuild(objs);
   return objs;
 }

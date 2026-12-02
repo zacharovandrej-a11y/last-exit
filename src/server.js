@@ -252,6 +252,7 @@ export class World {
   }
   // тайник: бонус кладётся у подходящей мебели в доме недалеко от команды (аптечка — у холодильника и раковины, патроны — у оружейной стойки…)
   stash() {
+    return; // дома заколочены — тайников внутри нет (с 02.12)
     const al = this.players.filter(p => p.st === 0); if (!al.length) return;
     if ([...this.items.values()].filter(it => it.home).length >= 1 + al.length) return;
     const LOOT = { fridge: [0], counter: [0], sink: [0], bath: [0], locker: [6, 1], gunrack: [6, 1], wardrobe: [5, 2], dresser: [5, 2], desk: [2, 6, 5], filing: [6, 2], shelf: [0, 6], crate: [0, 6] };
