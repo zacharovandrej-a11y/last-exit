@@ -108,10 +108,10 @@ function onMsg(m) {
   else if (m.t === 'msg') msgs.push({ s: m.s, t: now, c: m.c });
   else if (m.t === 'lvl') { perkOpts = m.o; perkLv = m.lv; sfx('lvl'); }
   else if (m.t === 'pk') { pk = m.pk; wl = m.wl; maxHp = m.maxHp; }
-  else if (m.t === 'k') { const z = zst.get(m.z); ZFX.kill([m.x, m.y], m.d, m.g, m.ty, m.lost, z); zst.delete(m.z); sfx('splat', vol([m.x, m.y]) * (m.g >= 3 ? 1 : .6)); }
+  else if (m.t === 'k') { const z = zst.get(m.z); ZFX.kill([m.x, m.y], m.d, m.g, m.ty, m.lost, z); zst.delete(m.z); if (m.by === myId) killPop([m.x, m.y], m.ty); sfx('splat', vol([m.x, m.y]) * (m.g >= 3 ? 1 : .6)); }
   else if (m.t === 'sh') for (const [id, w, list] of m.s) { if (id === myId) continue; const p = plPos(id); if (!p) continue;
     if (w < 0) { for (const b of list) ZFX.boom(b, 95); sfx('boom', vol(list[0])); continue; }
-    for (const [a, l] of list) { const an = a / 100, d = [Math.cos(an), Math.sin(an)], from = add(p, d, 12); if (ZW[w].fire) ZFX.flame(from, d, l); else addBullet(ZW[w], from, d, l, null); } frameShots.push([id, ZW[w].fire ? 0 : 1]); sfx('shot' + w, vol(p) * .6); }
+    for (const [a, l] of list) { const an = a / 100, d = [Math.cos(an), Math.sin(an)], from = add(p, d, 12); if (ZW[w].fire) ZFX.flame(from, d, l); else addBullet(ZW[w], from, d, l, null); } frameShots.push([id, ZW[w].fire ? 0 : 1, w]); sfx('shot' + w, vol(p) * .6); }
   else if (m.t === 'it') addLoot(m.id, m.x, m.y, m.k || 0, now);
   else if (m.t === 'itx') { loot.delete(m.id); if (m.by >= 0) onBonus(m, now); }
   else if (m.t === 'over') { overInfo = Object.assign(m, { t: now }); if (m.w > +(localStorage.getItem('zbest') || 0)) localStorage.setItem('zbest', m.w); }
@@ -219,15 +219,43 @@ function addBullet(W, from, d, end, ev) {
   else if (W.trail) { const tr = { a: from, b: from, t: 0, life: W.trail === 3 ? .9 : W.trail === 2 ? .7 : .55, c: W.trail === 3 ? 0x5aa8ff : W.trail === 2 ? 0x6a6660 : 0x8a8a8a, w: W.trail === 3 ? 6 : W.trail === 2 ? 5 : 2.6, k: W.trail === 3 ? 1 : .55, follow: b }; trails.push(tr); }
   tracers.push(b); return b;
 }
+// ===== попадания (с 03.12): по материалу, всплывающий урон, подтверждение убийства, серии =====
+const IMPACT = { car: 'metal', truck: 'metal', bus: 'metal', barrel: 'metal', jersey: 'stone', sandbag: 'dirt', tree: 'wood', pine: 'wood', deadtree: 'wood', fence: 'wood', crate: 'wood', shut: 'wood', bw: 'stone', wall: 'stone', grave: 'stone' };
+function impactAt(e, type, d, mine) { const k = IMPACT[type] || (type ? 'stone' : 'dirt'), v = mine ? .55 : .3 * vol(e);
+  if (k === 'metal') { G3.flash(e, 16, 9); G3.debris(e, 16, 3, 0xffd070, 120, 1); G3.debris(e, 14, 2, 0x6a6a68, 70, 1.4); if (A && v > .05) gunTick(2400 + Math.random() * 1200, .07, v * .5); }
+  else if (k === 'wood') { G3.puff(e, 18); G3.debris(e, 16, 4, 0x8a6a40, 80, 1.8); if (A && v > .05) gunTick(700, .05, v * .5); }
+  else if (k === 'stone') { G3.puff(e, 22); G3.flash(e, 22, 6); G3.debris(e, 20, 4, 0xa89c88, 90, 1.5); if (A && v > .05) gunTick(1500, .04, v * .4); }
+  else { G3.puff(e, 4); G3.debris(e, 3, 2, 0x6a5a48, 60, 1.4); } }
+function gunTick(f, d, g) { const t0 = A.currentTime, o = A.createOscillator(), gn = A.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(f, t0); o.frequency.exponentialRampToValueAtTime(f * .6, t0 + d); o.connect(gn); gn.connect(A.destination); gn.gain.setValueAtTime(g, t0); gn.gain.exponentialRampToValueAtTime(.0001, t0 + d); o.start(t0); o.stop(t0 + d + .02); }
+const pops = []; let killChain = 0, killT = -9, chainPop = null;
+function popDmg(z, dmg) { const now = performance.now() / 1000, last = pops.find(q => q.zid === z.id && now - q.t0 < .12 && !q.kill); // дробь в одного врага — одна цифра
+  if (last) { last.v += dmg; last.t = 0; return; } pops.push({ zid: z.id, p: [...z.p], h: 40 * ZT[z.ty].sc, v: dmg, t: 0, t0: now, dx: (Math.random() - .5) * 20 }); if (pops.length > 40) pops.shift(); }
+function killPop(p, ty) { const now = performance.now() / 1000; killChain = now - killT < 1.1 ? killChain + 1 : 1; killT = now;
+  pops.push({ p: [...p], h: 50 * ZT[ty].sc, v: 0, kill: 1, t: 0, t0: now, dx: 0 });
+  if (killChain >= 2) chainPop = { n: killChain, t: 0 };
+  if (A) { gunTick(180, .12, .25); gunTick(900, .05, .12); } }
+const CHAIN = ['', '', 'ДУПЛЕТ!', 'ТРОЙНОЕ!', 'ЧЕТВЕРНОЕ!', 'МЯСОРУБКА!'];
+function drawPops(dt) {
+  for (let i = pops.length - 1; i >= 0; i--) { const q = pops[i]; q.t += dt; const life = q.kill ? .8 : .7; if (q.t > life) { pops.splice(i, 1); continue; }
+    const [x, y, vis] = G3.project(q.p, q.h + q.t * 70); if (!vis) continue; const a = Math.min(1, (life - q.t) / .25);
+    ctx.save(); ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+    if (q.kill) { const s = 22 * (1 + .5 * Math.max(0, .15 - q.t) / .15); ctx.font = `900 ${s}px system-ui,sans-serif`; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText('✖', x, y); ctx.fillStyle = '#ff3a2a'; ctx.fillText('✖', x, y); }
+    else { const big = q.v >= 100, mid = q.v >= 50, s = (big ? 26 : mid ? 21 : 16) * (1 + .35 * Math.max(0, .1 - q.t) / .1);
+      ctx.font = `800 ${s}px system-ui,sans-serif`; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.75)'; const tx = x + q.dx * q.t * 2;
+      ctx.strokeText(Math.round(q.v), tx, y); ctx.fillStyle = big ? '#ff8a2a' : mid ? '#ffd23a' : '#fff4e0'; ctx.fillText(Math.round(q.v), tx, y); }
+    ctx.restore(); }
+  if (chainPop) { const c = chainPop; c.t += dt; if (c.t > 1.3 || performance.now() / 1000 - killT > 1.3) chainPop = null; else { const txt = CHAIN[Math.min(c.n, 5)] + (c.n > 5 ? ' ×' + c.n : ''), s = 30 * (1 + .4 * Math.max(0, .12 - c.t) / .12);
+    ctx.save(); ctx.globalAlpha = Math.min(1, (1.3 - c.t) / .3); ctx.textAlign = 'center'; ctx.font = `900 ${s}px system-ui,sans-serif`; ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText(txt, innerWidth / 2, innerHeight * .26); ctx.fillStyle = c.n >= 5 ? '#ff3a2a' : '#ffcf3a'; ctx.fillText(txt, innerWidth / 2, innerHeight * .26); ctx.restore(); } }
+}
 function stepBullets(dt) {
   for (let i = tracers.length - 1; i >= 0; i--) { const b = tracers[i]; b.s += b.v * dt; const ev = b.ev;
     if (ev) { // мои пули: применяем попадания по мере полёта
       while (ev.glass.length && ev.glass[0][0] <= b.s) { const o = ev.glass.shift()[1]; if (!o.broken) { o.broken = true; G3.breakGlass(o.id, objs); outGlass.push(o.id); sfx('glass', .7); } }
-      while (ev.hits.length && ev.hits[0][0] <= b.s) { const [t, z, dmg, g] = ev.hits.shift(); outHits.push([z.id, dmg, g]); const zz = zst.get(z.id); ZFX.hit(add(b.from, b.d, t), b.d, g, zz || z); if (zz) zz.kick = Math.min(1, (zz.kick || 0) + .5); sfx('hit', .5); }
+      while (ev.hits.length && ev.hits[0][0] <= b.s) { const [t, z, dmg, g] = ev.hits.shift(); outHits.push([z.id, dmg, g]); popDmg(z, dmg); const zz = zst.get(z.id); ZFX.hit(add(b.from, b.d, t), b.d, g, zz || z); if (zz) zz.kick = Math.min(1, (zz.kick || 0) + .5); sfx('hit', .5); }
     }
     if (!b.done && b.s >= b.end) { b.done = true; const e = add(b.from, b.d, b.end);
       if (ev && ev.boom) { for (const h of ev.boom.hits) outHits.push(h); for (const o of ev.boom.obj) outObj.push(o); ZFX.boom(e, b.W.boom); outBooms.push([Math.round(e[0]), Math.round(e[1])]); sfx('boom', 1); shake = Math.max(shake, 6); }
-      else if (!ev || ev.wall) { G3.puff(e, 22); G3.flash(e, 24, 10); G3.hitNear(objs, e); if (ev && ev.obj) outObj.push(ev.obj); }
+      else if (!ev || ev.wall) { impactAt(e, ev ? ev.mat : null, b.d, !!ev); G3.hitNear(objs, e); if (ev && ev.obj) outObj.push(ev.obj); }
       if (b.W.boom && !ev) { /* чужая граната — взрыв придёт сообщением sh */ } }
     if (b.s - b.bl >= b.end) tracers.splice(i, 1);
   }
@@ -256,13 +284,13 @@ function shoot(zl) {
     } else {
       let n = 0; for (const [t, z] of hits) { const fall = W.fire ? 1 - t / W.range * .5 : 1; ev.hits.push([t, z, Math.round(dmg * fall), W.gore]); n++; if (n >= pierce) { end = t; objHit = null; break; } }
       ev.glass = ev.glass.filter(g => g[0] < end);
-      if (objHit && n < pierce) { ev.wall = true; if (HITOBJ.has(objHit.type)) ev.obj = [objHit.id, Math.round(dmg)]; }
+      if (objHit && n < pierce) { ev.wall = true; ev.mat = objHit.type; if (HITOBJ.has(objHit.type)) ev.obj = [objHit.id, Math.round(dmg)]; }
     }
-    if (W.fire) { ZFX.flame(from, d, end); for (const [t, z, dm, g] of ev.hits) { outHits.push([z.id, dm, g]); ZFX.hit(add(from, d, t), d, g, z); } for (const [, o] of ev.glass) { o.broken = true; G3.breakGlass(o.id, objs); outGlass.push(o.id); } }
+    if (W.fire) { ZFX.flame(from, d, end); for (const [t, z, dm, g] of ev.hits) { outHits.push([z.id, dm, g]); popDmg(z, dm); ZFX.hit(add(from, d, t), d, g, z); } for (const [, o] of ev.glass) { o.broken = true; G3.breakGlass(o.id, objs); outGlass.push(o.id); } }
     else addBullet(W, from, d, end, ev);
     outShots.push([Math.round(an * 100), Math.round(end)]);
   }
-  sfx('shot' + myW, 1); frameShots.push([myId, W.fire ? 0 : 1.2]);
+  sfx('shot' + myW, 1); frameShots.push([myId, W.fire ? 0 : 1.2, myW]);
   shake = Math.min(9, shake + (W.kick || .5));
   bloom = Math.min(.25, bloom + (W.pel > 1 ? .04 : .025));
 }
@@ -286,7 +314,8 @@ function sfx(k, v = 1) {
   if (!A || v <= .02) return; const now = A.currentTime, g = A.createGain(); g.connect(A.destination);
   const noise = (f, d, gain, type = 'lowpass') => { const s = A.createBufferSource(); s.buffer = noiseB; const fl = A.createBiquadFilter(); fl.type = type; fl.frequency.value = f; s.connect(fl); fl.connect(g); g.gain.setValueAtTime(gain * v, now); g.gain.exponentialRampToValueAtTime(.001, now + d); s.start(now, Math.random() * .5); s.stop(now + d); };
   const tone = (f0, f1, d, gain, type = 'sine') => { const o = A.createOscillator(); o.type = type; o.connect(g); o.frequency.setValueAtTime(f0, now); o.frequency.exponentialRampToValueAtTime(f1, now + d); g.gain.setValueAtTime(gain * v, now); g.gain.exponentialRampToValueAtTime(.001, now + d); o.start(now); o.stop(now + d); };
-  if (k.startsWith('shot')) { const w = ZW[+k.slice(4)] || ZW[0]; if (w.fire) noise(700, .1, .12); else if (w.proj === 1 || w.proj === 3) noise(520, .6, .55); else if (w.proj === 2) noise(3000, .05, .15); else noise(w.pel > 1 ? 900 : w.dmg > 60 ? 1200 : w.rate > 10 ? 2600 : 1800, w.pel > 1 || w.dmg > 60 ? .3 : .12, .28); }
+  if (k.startsWith('shot')) { gunSnd(+k.slice(4), v); return; }
+  if (k === 'shot_old') { const w = ZW[+k.slice(4)] || ZW[0]; if (w.fire) noise(700, .1, .12); else if (w.proj === 1 || w.proj === 3) noise(520, .6, .55); else if (w.proj === 2) noise(3000, .05, .15); else noise(w.pel > 1 ? 900 : w.dmg > 60 ? 1200 : w.rate > 10 ? 2600 : 1800, w.pel > 1 || w.dmg > 60 ? .3 : .12, .28); }
   else if (k === 'boom') noise(380, 1, .9);
   else if (k === 'splat') noise(500, .18, .35, 'bandpass');
   else if (k === 'crate' || k === 'smash') noise(900, .15, .3, 'bandpass');
@@ -299,6 +328,36 @@ function sfx(k, v = 1) {
   else if (k === 'scream') { tone(700, 1500, 1.1, .22, 'sawtooth'); tone(1050, 1900, 1.0, .14, 'square'); noise(2600, .9, .16, 'bandpass'); }
   else if (k === 'wave') tone(120, 60, .8, .4, 'sawtooth');
   else if (k === 'rel') tone(300, 500, .08, .12, 'square');
+}
+// ===== звук выстрела у каждого ствола свой (с 03.12): щелчок, «тело», низ, эхо, механика =====
+let echoIn = null;
+function gunSnd(w, v) {
+  if (!A || v <= .02) return; const F = gunFx(w), t0 = A.currentTime, out = A.destination;
+  if (!echoIn) { echoIn = A.createGain(); const d = A.createDelay(1), fb = A.createGain(), lp = A.createBiquadFilter(); d.delayTime.value = .13; fb.gain.value = .32; lp.type = 'lowpass'; lp.frequency.value = 1300; echoIn.connect(d); d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(out); }
+  const env = (node, g, a, d, at = 0) => { const gn = A.createGain(); node.connect(gn); gn.connect(out); gn.gain.setValueAtTime(0, t0 + at); gn.gain.linearRampToValueAtTime(g * v, t0 + at + a); gn.gain.exponentialRampToValueAtTime(.0001, t0 + at + a + d); if (F.ec) { const e = A.createGain(); e.gain.value = F.ec * .55; gn.connect(e); e.connect(echoIn); } return gn; };
+  const nz = (f, q, type, g, a, d, at = 0, f1 = 0) => { const s = A.createBufferSource(); s.buffer = noiseB; s.loop = true; s.playbackRate.value = .8 + Math.random() * .4; const fl = A.createBiquadFilter(); fl.type = type; fl.frequency.setValueAtTime(f, t0 + at); if (f1) fl.frequency.exponentialRampToValueAtTime(f1, t0 + at + a + d); fl.Q.value = q; s.connect(fl); env(fl, g, a, d, at); s.start(t0 + at, Math.random() * .5); s.stop(t0 + at + a + d + .05); };
+  const os = (type, f0, f1, g, a, d, at = 0) => { const o = A.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t0 + at); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + at + a + d); env(o, g, a, d, at); o.start(t0 + at); o.stop(t0 + at + a + d + .05); };
+  const click = (at, f = 3200, g = .18) => nz(f, 3, 'bandpass', g, .001, .025, at);
+  const r = .92 + Math.random() * .16; // небольшой разброс, чтобы очередь не звучала одинаково
+  switch (F.snd) {
+    case 'pistol': nz(4200, .7, 'highpass', .28, .001, .03); nz(1500 * r, .8, 'lowpass', .5, .002, .12); os('sine', 160 * r, 55, .35, .002, .09); break;
+    case 'smg': nz(5000, .7, 'highpass', .18, .001, .02); nz(1900 * r, .9, 'lowpass', .32, .001, .06); os('square', 240 * r, 90, .08, .001, .04); break;
+    case 'rifle': nz(5200, .7, 'highpass', .3, .001, .025); nz(1300 * r, .9, 'lowpass', .55, .002, .14); os('sine', 120 * r, 45, .45, .002, .12); break;
+    case 'mg': nz(4600, .7, 'highpass', .26, .001, .025); nz(1000 * r, .9, 'lowpass', .6, .002, .13); os('sine', 100 * r, 40, .5, .002, .12); break;
+    case 'minigun': nz(3800, .7, 'highpass', .14, .001, .015); nz(1400 * r, 1.2, 'bandpass', .3, .001, .05); os('sawtooth', 70, 55, .05, .001, .04); break;
+    case 'shotgun': case 'ashotgun': nz(3500, .7, 'highpass', .3, .001, .04); nz(700 * r, .7, 'lowpass', .85, .003, .3); os('sine', 90 * r, 32, .8, .003, .22);
+      if (F.pump) { click(F.pump, 1800, .25); nz(900, 2, 'bandpass', .22, .005, .07, F.pump + .02); click(F.pump + .17, 2600, .28); } break;
+    case 'sawn': nz(3000, .7, 'highpass', .35, .001, .05); nz(520 * r, .7, 'lowpass', 1, .003, .38); os('sine', 75 * r, 28, 1, .003, .28); break;
+    case 'magnum': nz(4000, .7, 'highpass', .35, .001, .035); nz(900 * r, .8, 'lowpass', .8, .002, .28); os('sine', 110 * r, 34, .7, .002, .2); click(.28, 2200, .12); break;
+    case 'sniper': nz(6000, .7, 'highpass', .45, .001, .03); nz(800 * r, .8, 'lowpass', .9, .002, .45); os('sine', 85, 28, .9, .002, .35); nz(240, .7, 'lowpass', .4, .05, .9);
+      if (F.bolt) { click(F.bolt, 1600, .25); nz(1200, 3, 'bandpass', .15, .01, .08, F.bolt + .05); click(F.bolt + .22, 2400, .3); } break;
+    case 'xbow': os('triangle', 420 * r, 180, .35, .001, .14); nz(2400, 2, 'bandpass', .22, .001, .05); os('sine', 900, 600, .08, .001, .2, .01); break;
+    case 'flame': nz(700, .6, 'lowpass', .14, .01, .1); nz(2500, .5, 'bandpass', .05, .01, .08); break;
+    case 'gl': os('sine', 140, 50, .9, .002, .18); nz(600, .7, 'lowpass', .45, .002, .15); click(.0, 1200, .2); break;
+    case 'rocket': case 'rocket2': nz(900, .6, 'lowpass', .7, .005, .25); os('sine', 70, 30, .6, .003, .25); nz(2600, .8, 'bandpass', F.snd === 'rocket' ? .4 : .25, .05, F.snd === 'rocket' ? .9 : .5, .02, 900); break;
+    case 'plasma': os('sawtooth', 900 * r, 160, .22, .001, .16); os('sine', 1800 * r, 300, .16, .001, .12); nz(3000, 4, 'bandpass', .12, .001, .08); break;
+    case 'rail': os('sine', 300, 2400, .12, .01, .05); os('sawtooth', 2600, 90, .3, .001, .5, .06); nz(7000, .7, 'highpass', .5, .001, .05, .06); os('sine', 70, 25, .9, .003, .45, .06); break;
+  }
 }
 // ===================== игровой цикл =====================
 let lastT = performance.now(), sendAcc = 0, hurtFlash = 0, lastHp = 1, fps = 60, zoom = 1;
@@ -398,6 +457,14 @@ function hud(now, dt, cur, meS, plist, zl) {
   updateWeaponStrip(!!(pl_ && meS && meS.st < 2 && !overInfo && unl.length > 1));
   if (!pl_) return;
   if (hurtFlash > 0) { const g = ctx.createRadialGradient(W_ / 2, H_ / 2, Math.min(W_, H_) * .3, W_ / 2, H_ / 2, Math.max(W_, H_) * .7); g.addColorStop(0, 'rgba(160,0,0,0)'); g.addColorStop(1, 'rgba(160,0,0,' + hurtFlash * .6 + ')'); ctx.fillStyle = g; ctx.fillRect(0, 0, W_, H_); }
+  drawPops(dt);
+  if (meS && meS.st === 0 && gunFx(myW).las) { // лазерный прицел у точных стволов: до первой стены или машины
+    const from = add(meP, meAim, 14); let end = Math.min(ZW[myW].range, 900);
+    for (const o of rayObjs(objs, from, meAim, end)) { if (o.dead || o.nc || (OT[o.type] && OT[o.type].pass) || (o.type === 'bw' && o.win)) continue; const t = rayObj(from, meAim, o); if (t >= 0 && t < end) end = t; }
+    const a = G3.project(from, 34), b = G3.project(add(from, meAim, end), 30), col = myW >= 0 && gunFx(myW).snd === 'rail' ? '120,240,255' : '255,40,30';
+    const g = ctx.createLinearGradient(a[0], a[1], b[0], b[1]); g.addColorStop(0, `rgba(${col},.55)`); g.addColorStop(1, `rgba(${col},.15)`);
+    ctx.save(); ctx.strokeStyle = g; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    ctx.fillStyle = `rgba(${col},.9)`; ctx.shadowColor = `rgb(${col})`; ctx.shadowBlur = 8; ctx.beginPath(); ctx.arc(b[0], b[1], 3, 0, 7); ctx.fill(); ctx.restore(); }
   // пепел и дымка заката (рисуется поверх мира, дёшево — 2D)
   { const hz = ctx.createLinearGradient(0, 0, W_ * .3, H_); hz.addColorStop(0, 'rgba(255,120,40,.1)'); hz.addColorStop(.5, 'rgba(255,120,40,0)'); hz.addColorStop(1, 'rgba(40,10,0,.12)'); ctx.fillStyle = hz; ctx.fillRect(0, 0, W_, H_);
   } // падающий пепел убран: на экране он читался как снег

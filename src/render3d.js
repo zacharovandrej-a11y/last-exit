@@ -1642,7 +1642,9 @@ void main(){
   const shocks = []; for (let i = 0; i < 6; i++) { const m = new T.Mesh(new T.RingGeometry(.86, 1, 56).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0xffb060, transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false })); m.visible = false; m.renderOrder = 3; m.userData = { t: 9 }; scene.add(m); shocks.push(m); }
   const bglow = []; let shI = 0;
   function shockAt(p, r) { const m = shocks[shI++ % shocks.length]; m.position.set(p[0], 2, p[1]); m.userData = { t: 0, r }; m.visible = true; bglow.push({ p, t: 0, r }); }
-  function stepShock(dt) { boomT += dt; boomL.intensity = boomT < .45 ? boomI * Math.pow(1 - boomT / .45, 2) * (.85 + .15 * Math.random()) : 0;
+  let muzT = 9, muzI = 0; const BOOMC = new T.Color(0xffa050);
+  function muzzleLight(v, col, k) { if (boomT < .45) return; boomL.position.set(v.x, v.y + 12, v.z); boomL.color.setHex(col); muzT = 0; muzI = .9 + k * .55; } // свет выстрела освещает всё вокруг
+  function stepShock(dt) { boomT += dt; muzT += dt; if (boomT < .45) boomL.color.copy(BOOMC); boomL.intensity = boomT < .45 ? boomI * Math.pow(1 - boomT / .45, 2) * (.85 + .15 * Math.random()) : muzT < .06 ? muzI * (1 - muzT / .06) : 0;
     for (const m of shocks) { if (!m.visible) continue; const u = m.userData; u.t += dt; const k = u.t / .42; if (k >= 1) { m.visible = false; continue; } const R = u.r * (.3 + 1.6 * (1 - Math.pow(1 - k, 2.5))); m.scale.set(R, 1, R); m.material.opacity = .9 * (1 - k) * (1 - k); }
     for (let i = bglow.length - 1; i >= 0; i--) { bglow[i].t += dt; if (bglow[i].t > .9) bglow.splice(i, 1); } }
   // догорающие пятна: после взрыва и там, куда попал огнемёт
@@ -2528,7 +2530,7 @@ void main(){
   const flames = []; for (let i = 0; i < 90; i++) { const s = new T.Sprite(new T.SpriteMaterial({ map: flameTex, blending: T.AdditiveBlending, depthWrite: false, transparent: true })); s.center.set(.5, .05); s.visible = false; scene.add(s); flames.push(s); }
   const smokes = []; for (let i = 0; i < 40; i++) { const s = new T.Sprite(new T.SpriteMaterial({ map: smokeTex, depthWrite: false, transparent: true })); s.visible = false; s.userData = { t: 9 }; scene.add(s); smokes.push(s); }
   const flashes = []; for (let i = 0; i < 36; i++) { const s = new T.Sprite(new T.SpriteMaterial({ map: glowTex, blending: T.AdditiveBlending, depthWrite: false, transparent: true })); s.visible = false; s.userData = { t: 9 }; scene.add(s); flashes.push(s); }
-  let flashI = 0; function flashAt(v, size) { const s = flashes[flashI++ % flashes.length]; s.position.copy(v); s.scale.setScalar(size); s.userData.t = 0; s.userData.size = size; s.visible = true; }
+  let flashI = 0; function flashAt(v, size, col = 0xffffff) { const s = flashes[flashI++ % flashes.length]; s.position.copy(v); s.scale.setScalar(size); s.material.color.setHex(col || 0xffffff); s.userData.t = 0; s.userData.size = size; s.visible = true; }
   // ===== транспорт =====
   function plane() { const g = new T.Group(); const m = (gg, c, x, y, z, sx, sy, sz) => { const o = new T.Mesh(gg, lam(c)); o.position.set(x, y, z); o.scale.set(sx, sy, sz); g.add(o); return o; };
     const f = m(geo.cyl10, 0xdee2e6, 0, 0, 0, 14, 110, 14); f.rotation.x = Math.PI / 2; m(geo.box, 0xadb5bd, 0, 0, 5, 130, 3, 24); m(geo.box, 0xadb5bd, 0, 8, -48, 40, 3, 12); m(geo.box, 0xe03131, 0, 16, -50, 3, 22, 14); const n = m(geo.cone7, 0x4dabf7, 0, 0, 61, 13, 14, 13); n.rotation.x = Math.PI / 2;
@@ -2549,8 +2551,9 @@ void main(){
     const m = pools[poolI++ % pools.length], sc = (big ? 34 : 14) + Math.random() * 10; m.position.set(p[0] + (Math.random() - .5) * 8, .9 + (poolI % 60) * .002, p[1] + (Math.random() - .5) * 8); m.scale.set(sc, 1, sc); m.rotation.y = Math.random() * 6; m.userData.t = 0; m.material.opacity = .85; m.visible = true;
   }
   // гильзы
-  const shells = []; const shellGeo = new T.BoxGeometry(1.2, 1.2, 2.6); for (let i = 0; i < 70; i++) { const m = new T.Mesh(shellGeo, lam(0xd4a020)); m.visible = false; m.userData = { t: 9, v: new T.Vector3() }; scene.add(m); shells.push(m); }
-  let shellI = 0; function shellAt(v, right) { const m = shells[shellI++ % shells.length]; m.position.copy(v); m.userData.v.set(right.x * 60 + (Math.random() - .5) * 20, 50 + Math.random() * 30, right.z * 60 + (Math.random() - .5) * 20); m.userData.t = 0; m.visible = true; }
+  const shells = []; const shellGeo = new T.BoxGeometry(1.2, 1.2, 2.6); for (let i = 0; i < 70; i++) { const m = new T.Mesh(shellGeo, new T.MeshLambertMaterial({ color: 0xd4a020 })); m.visible = false; m.userData = { t: 9, v: new T.Vector3() }; scene.add(m); shells.push(m); }
+  const SHELLK = { 1: [1, 1, 1, 0xd4a020], 2: [1.7, 1.7, 2.1, 0xb02a1a], 3: [1.3, 1.3, 1.9, 0xc8a040] };
+  let shellI = 0; function shellAt(v, right, kind = 1) { const m = shells[shellI++ % shells.length]; const K = SHELLK[kind] || SHELLK[1]; m.scale.set(K[0], K[1], K[2]); m.material.color.setHex(K[3]); m.position.copy(v); m.userData.v.set(right.x * 60 + (Math.random() - .5) * 20, 50 + Math.random() * 30, right.z * 60 + (Math.random() - .5) * 20); m.userData.t = 0; m.visible = true; }
   let zoomCur = 1;
   const transport = plane(); transport.scale.setScalar(1.3); transport.traverse(o => { if (o.isMesh) o.castShadow = true; }); scene.add(transport);
   // ===== превью персонажа на старте =====
@@ -2650,8 +2653,13 @@ void main(){
     syncLoot(loot, now);
     // трассеры
     drawBullets(tracers || [], st.trails || []);
-    if (st.shots) for (const [id, big] of st.shots) { const c = chars[id]; if (!c || !c.visible) continue; const u = c.userData, tip = u.gunNode.localToWorld(new T.Vector3(0, 0, u.muz)); flashAt(tip, (22 + Math.random() * 14) * big); u.kick = 1;
-      if (big > 0) { const rt = new T.Vector3(1, 0, 0).applyQuaternion(c.quaternion); shellAt(u.gunNode.localToWorld(new T.Vector3(0, 2, 2)), rt); } }
+    if (st.shots) for (const [id, big, w] of st.shots) { const c = chars[id]; if (!c || !c.visible) continue; const u = c.userData, tip = u.gunNode.localToWorld(new T.Vector3(0, 0, u.muz)), F = typeof gunFx === 'function' && w !== undefined ? gunFx(w) : null;
+      if (!F) { flashAt(tip, (22 + Math.random() * 14) * big); u.kick = 1; if (big > 0) shellAt(u.gunNode.localToWorld(new T.Vector3(0, 2, 2)), new T.Vector3(1, 0, 0).applyQuaternion(c.quaternion)); continue; }
+      // по характеру ствола: размер и цвет вспышки, свет вокруг, дымок, гильза своего вида, сила отдачи
+      if (F.fl > 0) { flashAt(tip, (18 + Math.random() * 12) * F.fl * Math.max(big, .8), F.fc); if (F.fl > 1.4) flashAt(tip.clone().add(new T.Vector3(0, 0, 0).setFromMatrixColumn(u.gunNode.matrixWorld, 2).normalize().multiplyScalar(10 * F.fl)), 10 * F.fl, F.fc); muzzleLight(tip, F.fc, F.fl); }
+      u.kick = F.rk; for (let k = 0; k < F.smk; k++) puffAt(tip.clone().add(new T.Vector3((Math.random() - .5) * 6, Math.random() * 4, (Math.random() - .5) * 6)));
+      if (F.snd === 'rocket') { const back = new T.Vector3().setFromMatrixColumn(u.gunNode.matrixWorld, 2).normalize().multiplyScalar(-34); for (let k = 0; k < 3; k++) puffAt(tip.clone().add(back).add(new T.Vector3((Math.random() - .5) * 12, 0, (Math.random() - .5) * 12))); } // выхлоп сзади
+      if (F.sh) shellAt(u.gunNode.localToWorld(new T.Vector3(0, 2, 2)), new T.Vector3(1, 0, 0).applyQuaternion(c.quaternion), F.sh); }
     for (const s of sprays) { if (!s.visible) continue; const u = s.userData; u.t += dt; if (u.t > .5 || s.position.y < 1) { s.visible = false; continue; } u.v.y -= 260 * dt; s.position.addScaledVector(u.v, dt); }
     for (const m of pools) { if (!m.visible) continue; m.userData.t += dt; if (m.userData.t > 25) m.material.opacity = Math.max(0, .85 - (m.userData.t - 25) / 5); if (m.userData.t > 30) m.visible = false; }
     for (const m of shells) { if (!m.visible) continue; const u = m.userData; u.t += dt; if (u.t > 3) { m.visible = false; continue; } if (m.position.y > 1) { u.v.y -= 300 * dt; m.position.addScaledVector(u.v, dt); m.rotation.x += dt * 15; m.rotation.y += dt * 9; } else { m.position.y = 1; u.v.set(0, 0, 0); } }

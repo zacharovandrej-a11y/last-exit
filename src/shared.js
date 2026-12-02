@@ -648,3 +648,19 @@ const ZB = [
 function zPickBonus(rnd) { let s = 0; for (const b of ZB) s += b.w; let r = rnd() * s; for (let i = 0; i < ZB.length; i++) { r -= ZB[i].w; if (r < 0) return i; } return 0; }
 // прочность препятствий для громил
 const zObjHp = o => o.type === 'bw' ? (o.win ? 140 : 520) : o.type === 'fence' ? 90 : o.type === 'ifence' ? 150 : o.type === 'furn' ? 60 : o.type === 'shed' ? 300 : o.type === 'sandbag' ? 160 : o.type === 'jersey' ? 600 : 0;
+
+// ===== характер оружия у клиента (с 03.12, только звук и эффекты): по модели ZW.m =====
+// snd — звук; fl — вспышка (0 — нет), fc — её цвет; sh — гильза (0 нет, 1 латунь, 2 красный патрон, 3 крупная); rk — отдача рук; smk — дымок из ствола; ec — эхо
+const GUNFX = {
+  1: { snd: 'pistol', fl: 1, fc: 0xffd890, sh: 1, rk: .7, smk: 0, ec: .25 }, 5: { snd: 'smg', fl: .8, fc: 0xffd080, sh: 1, rk: .45, smk: 0, ec: .15 },
+  3: { snd: 'shotgun', fl: 1.7, fc: 0xffc070, sh: 2, rk: 1.7, smk: 2, ec: .45, pump: .32 }, 2: { snd: 'rifle', fl: 1.2, fc: 0xffd080, sh: 1, rk: .8, smk: 0, ec: .35 },
+  8: { las: 1, snd: 'magnum', fl: 1.5, fc: 0xffc870, sh: 0, rk: 1.6, smk: 1, ec: .5 }, 15: { snd: 'sawn', fl: 2.3, fc: 0xffb060, sh: 0, rk: 2.2, smk: 3, ec: .5 },
+  14: { las: 1, snd: 'xbow', fl: 0, fc: 0, sh: 0, rk: .9, smk: 0, ec: 0 }, 7: { snd: 'mg', fl: 1.3, fc: 0xffd080, sh: 1, rk: .7, smk: 0, ec: .35 },
+  4: { las: 1, snd: 'sniper', fl: 1.9, fc: 0xffe0a0, sh: 3, rk: 2, smk: 2, ec: .8, bolt: .55 }, 10: { snd: 'gl', fl: 1.2, fc: 0xffb060, sh: 3, rk: 1.4, smk: 2, ec: .3 },
+  11: { snd: 'flame', fl: 0, fc: 0, sh: 0, rk: .2, smk: 0, ec: 0 }, 12: { snd: 'rocket', fl: 2.4, fc: 0xffa040, sh: 0, rk: 1.8, smk: 4, ec: .6 },
+  13: { snd: 'minigun', fl: 1.1, fc: 0xffd080, sh: 1, rk: .35, smk: 0, ec: .2 }, 16: { snd: 'ashotgun', fl: 1.6, fc: 0xffc070, sh: 2, rk: 1.3, smk: 1, ec: .4 },
+  17: { snd: 'plasma', fl: 1.3, fc: 0x60b8ff, sh: 0, rk: .6, smk: 0, ec: .2 }, 18: { las: 1, snd: 'rail', fl: 2.2, fc: 0xa0f4ff, sh: 0, rk: 2.2, smk: 0, ec: .7 },
+  19: { snd: 'rocket2', fl: 1.6, fc: 0xffa040, sh: 0, rk: 1, smk: 2, ec: .4 },
+};
+const gunFx = w => GUNFX[(ZW[w] || ZW[0]).m] || GUNFX[1];
+
