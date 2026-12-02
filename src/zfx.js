@@ -119,7 +119,7 @@ const ZFX = (() => {
       id, time: t, freezeTime: z.freezeSince, walk: (frozen ? (z.freezeWalk ?? z.walk) : z.walk) / (.12 * RaiderSuit.SUIT_STRIDE_LENGTH),
       x: z.p[0], z: z.p[1], scale: sc, yaw: z.yaw, attack,
       backTurn: fall ? 0 : (z.backTurn || 0), fall, impact: side < 0 ? -1 : 1,
-      lift: z.fl & 4 ? 10 * Math.abs(Math.sin(t * 6)) : 0,
+      lift: (z.lift || 0) + (z.fl & 4 ? 10 * Math.abs(Math.sin(t * 6)) : 0),
       hit: z.flash, lost: z.lost, frozen, burning: Boolean(z.fl & 2)
     });
   }
@@ -308,7 +308,7 @@ const ZFX = (() => {
     const atk = z.ty === 7 ? (z.fl & 1 ? Math.min(1, (t - (z.scrSince ?? t)) / 1.4) : -1) : (z.fl & 1 && !frozen ? (t * 1.6 + z.id * .3) % 1 : -1);
     const k = { walker: .88, fat: .8, drag: .95, crawler: 1.2, screamer: 1.17 }[kind];
     R.pose(R.n, { id: z.id, time: t, walk: z.walk * (kind === 'fat' ? .55 : kind === 'crawler' ? .9 : .62), yaw: z.yaw, x: z.p[0], z: z.p[1], scale: sc * k, fall, atk, wave, hit: z.flash, kick: z.kick || 0, lost: z.lost,
-      burning: z.fl & 2, frozen, lift: z.fl & 4 ? 8 * Math.abs(Math.sin(t * 6)) : 0, skin: kind === 'screamer' ? 0xb4b2a8 : kind === 'drag' ? 0xc8a48a : G_SKIN[seed % G_SKIN.length],
+      burning: z.fl & 2, frozen, lift: (z.lift || 0) + (z.fl & 4 ? 8 * Math.abs(Math.sin(t * 6)) : 0), back: !!z.back, hurt: z.fall ? .7 : 1 - (z.hp ?? 1), skin: kind === 'screamer' ? 0xb4b2a8 : kind === 'drag' ? 0xc8a48a : G_SKIN[seed % G_SKIN.length],
       cloth: G_DRESS[kind] ? G_DRESS[kind][seed % 4] : G_CL[seed % G_CL.length], grip: flag ? gGrip : null });
     if (flag) { R.mesh.getMatrixAt(R.n, base); bannerPivot.makeTranslation(gGrip.x, gGrip.y, gGrip.z);
       bannerPivot.multiply(tmp.makeRotationZ(kind === 'drag' ? -.15 + wave * .3 : .1 + wave * .12)); bannerPivot.multiply(tmp.makeRotationX(kind === 'drag' ? -.1 : .12)); base.multiply(bannerPivot);
@@ -323,7 +323,7 @@ const ZFX = (() => {
     if (bruteRig && !ZT[z.ty].boss && bruteCount < 120) {
       const ac = t * 1.3 + z.id * .37, atk = z.fl & 1 ? ac % 1 : -1;
       bruteRig.pose(bruteCount++, { id: z.id, time: t, kind: (Math.floor(ac) + z.id) % 3, walk: z.walk * .62, yaw: z.yaw, x: z.p[0], z: z.p[1], scale: sc * .86, fall, atk, hit: z.flash, lost: z.lost,
-        burning: z.fl & 2, frozen: z.fl & 8, kick: z.kick || 0, lift: z.fl & 4 ? 8 * Math.abs(Math.sin(t * 6)) : 0, skin: BRUTE_SKIN[(z.seed || z.id) % BRUTE_SKIN.length] });
+        burning: z.fl & 2, frozen: z.fl & 8, kick: z.kick || 0, lift: (z.lift || 0) + (z.fl & 4 ? 8 * Math.abs(Math.sin(t * 6)) : 0), skin: BRUTE_SKIN[(z.seed || z.id) % BRUTE_SKIN.length] });
       return;
     }
     const crawl = z.lost & 4, stride = Math.sin(z.walk * .66);
@@ -473,7 +473,7 @@ const ZFX = (() => {
       streetRig.pose(streetCount++, {
         walk: phase, yaw: z.yaw, x: z.p[0], z: z.p[1], scale: sc * .87,
         fall, attack, hit: z.flash, lost: z.lost, burning: z.fl & 2, frozen: z.fl & 8,
-        backTurn: turn, lift: z.fl & 4 ? 8 * Math.abs(Math.sin(t * 6)) : 0
+        backTurn: turn, lift: (z.lift || 0) + (z.fl & 4 ? 8 * Math.abs(Math.sin(t * 6)) : 0)
       });
       return;
     }
@@ -619,7 +619,10 @@ const ZFX = (() => {
     for (let i = 0; i < 2 + g; i++) bloodAt(add(p, d, 15 + Math.random() * 40 * (g * .4 + .6)), 10 + Math.random() * 16, .9);
     if (g >= 5) { for (let i = 0; i < 14; i++) gib(p, 18 * sc, d, [3 + Math.random() * 5, 3 + Math.random() * 5, 3 + Math.random() * 5].map(v => v * sc), Math.random() < .4 ? L.skin : Math.random() < .5 ? L.shirt : 0x7a0a0a, 230); bloodAt(p, 70 * sc, 1); return; }
     if (g >= 3) { if (!(lost & 1) && Math.random() < .6) { gib(p, 26 * sc, d, [4 * sc, 14 * sc, 4 * sc], L.skin, 160); lost |= 1; } if (!(lost & 2) && Math.random() < .6) { gib(p, 26 * sc, d, [4 * sc, 14 * sc, 4 * sc], L.skin, 160); lost |= 2; } if (Math.random() < .55) { gib(p, 32 * sc, d, [9 * sc, 9 * sc, 9 * sc], L.skin, 200); lost |= 16; } }
-    dying.push({ ...(z || look(1)), p: [...p], d, yaw: z ? z.yaw : Math.atan2(-d[0], -d[1]), ty, lost, t: 0, seed: z?.seed ?? 1, kb: 4 + g * 7 });
+    // физика тела (с 02.12): летит по направлению выстрела, взрыв подбрасывает и крутит; лицом к стрелку — падает на спину
+    const yaw0 = z ? z.yaw : Math.atan2(-d[0], -d[1]), exp = g >= 5, heavy = ZT[ty].sc > 1.7, sp = (exp ? 230 + Math.random() * 150 : 55 + g * 30 + Math.random() * 30) * (heavy ? .45 : 1);
+    dying.push({ ...(z || look(1)), p: [...p], d, yaw: yaw0, ty, lost, t: 0, seed: z?.seed ?? 1, v: [d[0] * sp, d[1] * sp], h: 0, vy: exp ? (150 + Math.random() * 130) * (heavy ? .5 : 1) : g >= 3 ? 45 : 0,
+      spin: exp ? (Math.random() - .5) * 11 : (Math.random() - .5) * 1.5, back: !exp && Math.sin(yaw0) * d[0] + Math.cos(yaw0) * d[1] < -.2 });
   }
   // ===== кровавые следы ног =====
   const feet = {};
@@ -645,8 +648,13 @@ const ZFX = (() => {
     gibs.instanceMatrix.needsUpdate = true;
     const all = zl.slice();
     for (let i = dying.length - 1; i >= 0; i--) { const z = dying[i]; z.t += dt;
-      if (z.t > 2.4) { decal(add(z.p, z.d, 14 * ZT[z.ty].sc), 34 * ZT[z.ty].sc, 'body', 0x3a1812, .95, -z.yaw + Math.PI); bloodAt(z.p, 26 * ZT[z.ty].sc, .7); dying.splice(i, 1); continue; }
-      const k = Math.min(1, z.t / .35); all.push({ ...z, p: add(z.p, z.d, k * 10 + Math.min(1, z.t / .25) * (z.kb || 0)), walk: 0, fl: 0, flash: 0, fall: Math.max(.01, k) }); }
+      if (z.t > 3.2) { const fd = [Math.sin(z.yaw) * (z.back ? -1 : 1), Math.cos(z.yaw) * (z.back ? -1 : 1)]; decal(add(z.p, fd, 14 * ZT[z.ty].sc), 34 * ZT[z.ty].sc, 'body', 0x3a1812, .95, -z.yaw + (z.back ? 0 : Math.PI)); bloodAt(z.p, 26 * ZT[z.ty].sc, .7); dying.splice(i, 1); continue; }
+      if (z.h > 0 || z.vy > 0) { z.vy -= 900 * dt; z.h = Math.max(0, z.h + z.vy * dt); z.yaw += z.spin * dt; // в воздухе
+        if (z.h === 0 && z.vy < 0) { if (z.vy < -170) { z.vy *= -.3; bloodAt(z.p, 16 + Math.random() * 10, .85); } else z.vy = 0; z.v = [z.v[0] * .55, z.v[1] * .55]; z.spin *= .4; } }
+      else { const f = Math.exp(-6.5 * dt), spd = Math.hypot(z.v[0], z.v[1]); z.v = [z.v[0] * f, z.v[1] * f]; z.yaw += z.spin * dt * .3; if (spd > 45 && Math.random() < dt * 14) decal(z.p, 7 + Math.random() * 5, 'drop', 0x5e0000, .8); } // скользит по земле, мажет кровью
+      const np = add(z.p, z.v, dt), cp = collide(objs, np); // ударяется о машины и стены
+      if (dist(cp, np) > .4) { const spd = Math.hypot(z.v[0], z.v[1]); if (spd > 90) { bloodAt(cp, 14 + spd * .04, .9); spray(cp, 10 + z.h, [-z.v[0] / spd, -z.v[1] / spd], 3, 60); } z.v = [(cp[0] - np[0]) * 2 - z.v[0] * .2, (cp[1] - np[1]) * 2 - z.v[1] * .2]; }
+      z.p = cp; const k = Math.min(1, z.t / (z.vy > 0 ? .3 : .38)); all.push({ ...z, walk: 0, fl: 0, flash: 0, lift: z.h, fall: Math.max(.01, k) }); }
     draw(all, now);
     for (const s of sps) { if (!s.visible) continue; const u = s.userData; u.t += dt; if (u.t > u.life) { s.visible = false; continue; } const k = u.t / u.life; s.scale.setScalar(u.s0 + (u.s1 - u.s0) * k); s.material.opacity = 1 - k; s.position.x += u.v[0] * dt; s.position.y += u.v[1] * dt; s.position.z += u.v[2] * dt; }
   }

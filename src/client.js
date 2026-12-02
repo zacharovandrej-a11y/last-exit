@@ -115,10 +115,10 @@ function onMsg(m) {
   else if (m.t === 'it') addLoot(m.id, m.x, m.y, m.k || 0, now);
   else if (m.t === 'itx') { loot.delete(m.id); if (m.by >= 0) onBonus(m, now); }
   else if (m.t === 'over') { overInfo = Object.assign(m, { t: now }); if (m.w > +(localStorage.getItem('zbest') || 0)) localStorage.setItem('zbest', m.w); }
-  else if (m.t === 'cr') { const o = objs[m.id]; if (o) { o.dead = true; G3.killObj(m.id); if (!m.boom) { sfx('crate', vol(o.p)); G3.debris(o.p, 14, 12, 0x8a6a40, 110, 3.2); } } }
+  else if (m.t === 'cr') { const o = objs[m.id]; if (o) { o.dead = true; if (!(m.boom && G3.launch(m.id, objs, null))) G3.killObj(m.id); if (!m.boom) { sfx('crate', vol(o.p)); G3.debris(o.p, 14, 12, 0x8a6a40, 110, 3.2); } } }
   else if (m.t === 'rv') { const o = objs[m.id]; if (o) { o.dead = false; G3.reviveObj(m.id); } }
   else if (m.t === 'ob') G3.objState(m.id, m.s, objs);
-  else if (m.t === 'boom') { ZFX.boom(m.p, m.r); sfx('boom', vol(m.p)); shake = Math.max(shake, 7 * vol(m.p) * (m.r > 200 ? 2 : 1)); }
+  else if (m.t === 'boom') { ZFX.boom(m.p, m.r); G3.jolt(objs, m.p, m.r); sfx('boom', vol(m.p)); shake = Math.max(shake, 7 * vol(m.p) * (m.r > 200 ? 2 : 1)); }
   else if (m.t === 'gl') { const o = objs[m.id]; if (o && !o.broken) { o.broken = true; G3.breakGlass(m.id, objs); sfx('glass', vol(o.p) * .8); } }
   else if (m.t === 'wb') { const o = objs[m.id]; if (o) { o.dead = true; G3.smashWall(m.id, objs); sfx('boom', vol(o.p) * .6); } } // громила проломил
   else if (m.t === 'smh') { const o = objs[m.id]; if (o) { G3.debris(lerp(o.p, [m.x, m.y], .3), 18, 4, 0x8a7a6a, 70, 2.5); sfx('smash', vol([m.x, m.y]) * .8); } }

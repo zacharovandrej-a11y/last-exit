@@ -110,11 +110,12 @@ const GhoulRig = (() => {
     geometry.setIndex(I); geometry.computeVertexNormals();
     const toneArr = new Float32Array(capacity * 3), tone = new T.InstancedBufferAttribute(toneArr, 3); tone.setUsage(T.DynamicDrawUsage); geometry.setAttribute('aTone', tone);
     const clothArr = new Float32Array(capacity * 3), cloth = new T.InstancedBufferAttribute(clothArr, 3); cloth.setUsage(T.DynamicDrawUsage); geometry.setAttribute('aCloth', cloth);
+    const hurtArr = new Float32Array(capacity), hurtA = new T.InstancedBufferAttribute(hurtArr, 1); hurtA.setUsage(T.DynamicDrawUsage); geometry.setAttribute('aHurt', hurtA);
     const palette = new Float32Array(capacity * NB * 16), texture = new T.DataTexture(palette, NB * 4, capacity, T.RGBAFormat, T.FloatType);
     texture.minFilter = texture.magFilter = T.NearestFilter; texture.generateMipmaps = false;
     const VS = `
-      uniform highp sampler2D gBones; attribute vec4 jointIndices; attribute vec4 jointWeights; attribute vec3 orig; attribute float bmat; attribute vec3 aTone; attribute vec3 aCloth;
-      varying vec3 vO; varying float vM; varying vec3 vTone; varying vec3 vCloth;
+      uniform highp sampler2D gBones; attribute vec4 jointIndices; attribute vec4 jointWeights; attribute vec3 orig; attribute float bmat; attribute vec3 aTone; attribute vec3 aCloth; attribute float aHurt;
+      varying vec3 vO; varying float vM; varying vec3 vTone; varying vec3 vCloth; varying float vHurt;
       mat4 jm(int j) { int x = j * 4, y = gl_InstanceID; return mat4(texelFetch(gBones, ivec2(x, y), 0), texelFetch(gBones, ivec2(x + 1, y), 0), texelFetch(gBones, ivec2(x + 2, y), 0), texelFetch(gBones, ivec2(x + 3, y), 0)); }
       mat4 gskin() { mat4 r = jm(int(jointIndices.x)) * jointWeights.x; if (jointWeights.y > 0.) r += jm(int(jointIndices.y)) * jointWeights.y; if (jointWeights.z > 0.) r += jm(int(jointIndices.z)) * jointWeights.z; if (jointWeights.w > 0.) r += jm(int(jointIndices.w)) * jointWeights.w; return r; }
     `;
@@ -175,9 +176,9 @@ const GhoulRig = (() => {
     const install = (sh, full) => { sh.uniforms.gBones = { value: texture };
       sh.vertexShader = VS + sh.vertexShader.replace(/void main\s*\(\s*\)\s*\{/, '$&\nmat4 skin = gskin();')
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = mat3(skin) * objectNormal;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvO = orig; vM = bmat; vTone = aTone; vCloth = aCloth; transformed = (skin * vec4(transformed, 1.)).xyz;');
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvO = orig; vM = bmat; vTone = aTone; vCloth = aCloth; vHurt = aHurt; transformed = (skin * vec4(transformed, 1.)).xyz;');
       if (!full) return;
-      sh.fragmentShader = `varying vec3 vO; varying float vM; varying vec3 vTone; varying vec3 vCloth;
+      sh.fragmentShader = `varying vec3 vO; varying float vM; varying vec3 vTone; varying vec3 vCloth; varying float vHurt;
         float gh(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float gn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
           return mix(mix(mix(gh(i), gh(i + vec3(1, 0, 0)), f.x), mix(gh(i + vec3(0, 1, 0)), gh(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(gh(i + vec3(0, 0, 1)), gh(i + vec3(1, 0, 1)), f.x), mix(gh(i + vec3(0, 1, 1)), gh(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
@@ -198,6 +199,9 @@ const GhoulRig = (() => {
           vec3 c = skin;
           ${OUTFIT[GK]}
           if (p.z > 3.3 && eyeD < .42 && p.y > 21.5) { c = ${GK === 4 ? 'vec3(.02)' : 'vec3(.78, .76, .62)'}; spec = 1.2; if (eyeD < .14) c = vec3(.1, .02, .02); }
+          // раны: чем меньше здоровья, тем больше крови — растекается пятнами от груди и рук (вещи — без)
+          float wnd = gn(pq * .8 + 11.) * .7 + gn(pq * 2.3) * .3 - smoothstep(4., 16., abs(p.y - 10.)) * .25;
+          if (vM < .5 || vM > 6.5) { float bl = smoothstep(1. - vHurt * .62, 1.08 - vHurt * .62, wnd); c = mix(c, vec3(.28, .02, .015) * (.8 + .4 * n3), bl * .92); spec = mix(spec, 1.1, bl); }
           diffuseColor.rgb *= c;
           float gSpec = spec; float gH = bh;`)
         .replace('#include <specularmap_fragment>', 'float specularStrength = gSpec;')
@@ -228,9 +232,9 @@ const GhoulRig = (() => {
     const ease = k => k * k * (3 - 2 * k), hipR = V(), refP = V(), refC = V(), refN = V(), sh = V(), tgt = V();
     // s: id, time, walk, yaw, x, z, scale, fall, atk (0..1 — фаза удара или крика; -1 — нет), wave, hit, kick, lost, burning, frozen, lift, skin, cloth; grip — сюда кладётся кисть со знаменем
     function pose(index, s) {
-      const { id = 1, time: t = 0, walk = 0, yaw = 0, x: px = 0, z: pz = 0, scale = 1, fall = 0, atk = -1, wave = 0, hit = 0, kick = 0, lost: lost0 = 0, burning = false, frozen = false, lift = 0, skin = 0x8a9a80, cloth: clothHex = 0x6a5a4a, grip = null } = s;
+      const { id = 1, time: t = 0, walk = 0, yaw = 0, x: px = 0, z: pz = 0, scale = 1, fall = 0, atk = -1, wave = 0, hit = 0, kick = 0, lost: lost0 = 0, burning = false, frozen = false, lift = 0, skin = 0x8a9a80, cloth: clothHex = 0x6a5a4a, grip = null, back = false, hurt = 0 } = s;
       const lost = GK === 3 ? lost0 | 4 : lost0, st = Math.sin(walk), A = atk >= 0 ? Math.sin(Math.min(1, atk) * Math.PI) : 0;
-      const kneel = ease(Math.min(1, fall / .4)), topple = ease(Math.max(0, (fall - .4) / .6)), alive = 1 - kneel;
+      const kneel = ease(Math.min(1, fall / .4)) * (back ? 0 : 1), topple = ease(back ? Math.min(1, fall) : Math.max(0, (fall - .4) / .6)), alive = 1 - Math.max(kneel, back ? topple : 0);
       const stag = Math.min(1, kick * 1.4 + hit * .5), burn = burning && fall < .01 ? 1 : 0, twT = (t + id * 1.37) % (3.6 + (id % 5) * .5), twitch = twT < .25 ? Math.sin(twT / .25 * Math.PI) : 0;
       const crawl = lost & 4;
       if (crawl) { // ---- ползком: тело на земле, тянется руками ----
@@ -249,7 +253,7 @@ const GhoulRig = (() => {
         const fat = GK === 1, drag = GK === 2, scr = GK === 4, hunch = (GK === 0 ? .65 : fat ? .3 : drag ? -.25 : .55) * alive;
         const sway = fat ? 1.8 : drag ? 1.3 : .6, swayX = st * sway * alive, scream = scr ? A : 0;
         const root = 23.2 + (1 - Math.abs(st)) * (fat ? .5 : 1) - stag * 1.2 - kneel * 10.5 - (GK === 0 ? .8 : 0);
-        world.position.set(px, lift + topple * 3.5 * scale, pz); world.rotation.set(topple * 1.38, yaw, burn * Math.sin(t * 9) * .05 + (fat ? st * .05 : 0), 'YXZ'); world.scale.setScalar(scale); world.updateMatrix(); instance.copy(world.matrix); mesh.setMatrixAt(index, instance);
+        world.position.set(px, lift + topple * 3.5 * scale, pz); world.rotation.set(topple * (back ? -1.42 : 1.38), yaw, burn * Math.sin(t * 9) * .05 + (fat ? st * .05 : 0), 'YXZ'); world.scale.setScalar(scale); world.updateMatrix(); instance.copy(world.matrix); mesh.setMatrixAt(index, instance);
         const tw = st * (drag ? -.28 : .16) * alive; refP.set(Math.sin(-tw * .6), 0, Math.cos(tw * .6)); refC.set(Math.sin(tw), 0, Math.cos(tw)); refN.set(Math.sin(tw * .5 + twitch * .4 * (id % 2 ? 1 : -1)), scream * .9, 1).normalize();
         pelvis.set(-swayX, root + bind[0][0].y, -.4 - kneel * 2); waist.set(-swayX * .6, root + bind[1][0].y, .2 * hunch + kneel * 1.2);
         chest.set(swayX * .35, root + bind[2][0].y - stag * .6 + Math.sin(t * 2 + id) * .2, (1.6 + 1.6 * hunch - stag * 3 - scream * 2.6) + kneel * 3.5);
@@ -262,7 +266,7 @@ const GhoulRig = (() => {
           for (let leg = 0; leg < 2; leg++) { const i = 4 + si * 6 + leg * 3; anchor.copy(bind[i][0]).applyMatrix4(bones[leg ? 0 : 2]);
             if (lost & (leg ? 4 : (si ? 2 : 1))) { for (let k = i; k < i + 3; k++) bones[k].makeScale(0, 0, 0).setPosition(anchor); stump(anchor, leg ? 2.2 : 1.9); continue; }
             if (leg) { const str = st * side * alive, lf = Math.max(0, str) * (fat ? 1.6 : drag ? 2.2 : 1.9) * alive, cross = drag ? -side * 2.2 * alive : 0, wide = fat ? 7.4 : 5.4;
-              end.set(side * (wide + stag * .8) + cross, 3.2 + lf + kneel * 1.5 + (drag ? 1.2 : 0), str * (fat ? 4.2 : 5.4) - kneel * 2 - (GK === 0 && side < 0 ? 1.6 : 0));
+              end.set(side * (wide + stag * .8) + cross, 3.2 + lf + kneel * 1.5 + (drag ? 1.2 : 0), str * (fat ? 4.2 : 5.4) - kneel * 2 - (GK === 0 && side < 0 ? 1.6 : 0)); if (back && fall > 0) end.x += side * Math.min(1, fall * 1.6) * (1.5 + (id % 3));
               ref.set(side * .25, 0, 1); solve(anchor, end, length[i] * 1.03, length[i + 1] * 1.03, ref); write(i, anchor, mid); write(i + 1, mid, end);
               const toe = Math.max(0, -str) * .9 * alive; tip.set(end.x + side * .2 - (GK === 0 && side < 0 ? 1.2 : 0), end.y - (drag ? 2.6 : 1.7) + toe * .6 + kneel * 1.2, end.z + (drag ? 4.2 : 4.9) - toe * .4 - kneel * 1.6); write(i + 2, end, tip, down); continue; }
             const swing = -st * side * alive; let ext = fat ? 13.6 : 10.8;
@@ -274,17 +278,18 @@ const GhoulRig = (() => {
             if (fat && si === 1 && A > 0) { end.lerp(tgt.set(-3, sh.y - 1, 14), A); tip.copy(end).add(axis.set(.6, 0, 3)); } // шлепок
             if (scr && A > 0) { end.lerp(tgt.set(side * 15.5, sh.y + 1.5, -5.5), A); tip.lerp(axis.set(side * 18.5, sh.y + 2.6, -6), A); ref.set(0, -1, -.4); } // крик: руки назад, грудь вперёд
             if (burn) { const f = t * 11 + side; end.set(side * (5 + Math.sin(f) * 1.6), sh.y + 2 + Math.sin(f * 1.3) * 2.6, 3 + Math.cos(f) * 2); tip.set(end.x - side * 1.4, end.y + 1.5, end.z + 1.5); }
-            if (kneel > 0) { end.lerp(tgt.set(side * 8, anchor.y - 10 + topple * 6, 8 + topple * 6), kneel); tip.copy(end).add(axis.set(0, -2.4, 2)); }
+            if (back && fall > 0) { const fb = Math.min(1, fall * 1.6); end.lerp(tgt.set(side * (12.5 + (id % 3)), anchor.y - 2.5 - (id + si) % 2 * 3, -3.5), fb); tip.lerp(axis.set(side * (15 + (id % 3)), anchor.y - 3.5, -4.5), fb); ref.set(0, 1, 0); } // на спину: руки раскинуты
+            else if (kneel > 0) { end.lerp(tgt.set(side * 8, anchor.y - 10 + topple * 6, 8 + topple * 6), kneel); tip.copy(end).add(axis.set(0, -2.4, 2)); }
             solve(anchor, end, length[i] * 1.06, length[i + 1] * 1.06, ref); write(i, anchor, mid); write(i + 1, mid, end); write(i + 2, end, tip, front);
             if (flagHand) grip.copy(tip).lerp(end, .45); } }
       }
       for (let i = 0; i < NB; i++) bones[i].toArray(palette, (index * NB + i) * 16);
       color.setRGB(1, 1, 1); if (burning) color.copy(char); if (frozen) color.lerp(ice, .58); if (hit > 0) color.lerp(white, Math.min(.35, hit * .35)); mesh.setColorAt(index, color);
-      tmpC.setHex(skin); toneArr.set([tmpC.r, tmpC.g, tmpC.b], index * 3); tmpC.setHex(clothHex); clothArr.set([tmpC.r, tmpC.g, tmpC.b], index * 3);
+      tmpC.setHex(skin); toneArr.set([tmpC.r, tmpC.g, tmpC.b], index * 3); tmpC.setHex(clothHex); clothArr.set([tmpC.r, tmpC.g, tmpC.b], index * 3); hurtArr[index] = Math.max(0, Math.min(1, hurt));
     }
     return { mesh, cap, pose, begin() { cap.count = 0; },
       upload(n) { mesh.count = n; if (n) { mesh.instanceMatrix.updateRange.count = n * 16; mesh.instanceColor.updateRange.count = n * 3; mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true; texture.needsUpdate = true;
-        tone.updateRange.count = n * 3; tone.needsUpdate = true; cloth.updateRange.count = n * 3; cloth.needsUpdate = true; }
+        tone.updateRange.count = n * 3; tone.needsUpdate = true; hurtA.updateRange.count = n; hurtA.needsUpdate = true; cloth.updateRange.count = n * 3; cloth.needsUpdate = true; }
         if (cap.count) cap.instanceMatrix.needsUpdate = true; } };
   }
   return { create };

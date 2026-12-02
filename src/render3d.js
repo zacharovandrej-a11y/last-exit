@@ -1545,9 +1545,29 @@ void main(){
     else { const cs = objCol[id]; if (cs) (objIdx[id] || []).forEach(([mesh, i], k) => { mesh.setColorAt(i, new T.Color(cs[k])); mesh.instanceColor.needsUpdate = true; }); delete objCol[id]; burning.delete(id); }
   }
   const wobM = new T.Matrix4(), wobA = new T.Matrix4(), wobB = new T.Matrix4();
+  // взрывная волна (с 02.12): машины, бочки, ящики, заграждения рядом подпрыгивают и качаются; взорванная бочка улетает кувырком
+  const jolts = new Map(), flying = new Map(), JOLT = { car: 1, truck: .7, bus: .5, barrel: 2.2, crate: 2, sandbag: .6, jersey: .4, fence: 1.2, ifence: 1, junk: 1.6, bench: 1.5 };
+  function jolt(objs, p, r) { for (const o of nearObjs(objs, p, r + 70)) { if (o.dead || !JOLT[o.type] || flying.has(o.id)) continue; const d = dist(o.p, p), k = Math.max(0, 1 - d / (r + 70)) * JOLT[o.type]; if (k < .05) continue;
+      const dir = d > 1 ? norm(sub(o.p, p)) : [1, 0]; const j = jolts.get(o.id); if (j && j.k > k) continue; jolts.set(o.id, { t: 0, k, dir }); wob.delete(o.id); } }
+  function launch(id, objs, from) { const o = objs[id]; if (!o || !objIdx[id]) return false; const d = from ? norm(sub(o.p, from)) : [Math.random() - .5, Math.random() - .5], sp = 60 + Math.random() * 80;
+    flying.set(id, { t: 0, off: [0, 0, 0], v: [d[0] * sp, 330 + Math.random() * 120, d[1] * sp], w: [(Math.random() - .5) * 14, (Math.random() - .5) * 6, (Math.random() - .5) * 14], r: [0, 0, 0] }); jolts.delete(id); return true; }
+  const jQ = new T.Quaternion(), jE = new T.Euler(), jV = new T.Vector3();
+  function stepJolts(dt, objs) {
+    for (const [id, j] of jolts) { const o = objs[id]; j.t += dt; if (j.t > 1.4 || !o || o.dead) { jolts.delete(id); for (const [mesh, i, m] of objIdx[id] || []) { if (!o || !o.dead) mesh.setMatrixAt(i, m); mesh.instanceMatrix.needsUpdate = true; } continue; }
+      const hopT = Math.min(1, j.t / (.18 + .12 * Math.min(1, j.k))), hop = j.t < .3 + .12 * j.k ? Math.sin(Math.min(Math.PI, j.t / (.3 + .12 * j.k) * Math.PI)) * j.k * 9 : 0;
+      const tilt = Math.sin(j.t * 16) * Math.exp(-j.t * 5) * j.k * .14 + (1 - hopT) * j.k * .08;
+      wobA.makeTranslation(o.p[0], hop, o.p[1]); wobB.makeTranslation(-o.p[0], 0, -o.p[1]); wobM.makeRotationAxis(jV.set(j.dir[1], 0, -j.dir[0]).normalize(), tilt);
+      for (const [mesh, i, m] of objIdx[id] || []) { mesh.setMatrixAt(i, wobA.clone().multiply(wobM).multiply(wobB).multiply(m)); mesh.instanceMatrix.needsUpdate = true; } }
+    for (const [id, f] of flying) { const o = objs[id]; f.t += dt; f.v[1] -= 900 * dt; for (let k = 0; k < 3; k++) { f.off[k] += f.v[k] * dt; f.r[k] += f.w[k] * dt; }
+      if (f.off[1] < 0 && f.v[1] < 0 || f.t > 2.5) { flying.delete(id); killObj(id); if (o) { debrisAt(at(add(o.p, [f.off[0], f.off[2]]), 8), 10, MATC[o.type] || 0x6a5a48, 90, 2.6); puffAt(at(add(o.p, [f.off[0], f.off[2]]), 6)); } continue; }
+      wobA.makeTranslation(o.p[0] + f.off[0], f.off[1], o.p[1] + f.off[2]); wobB.makeTranslation(-o.p[0], -12, -o.p[1]); wobM.makeRotationFromQuaternion(jQ.setFromEuler(jE.set(f.r[0], f.r[1], f.r[2])));
+      const lift = new T.Matrix4().makeTranslation(0, 12, 0);
+      for (const [mesh, i, m] of objIdx[id] || []) { mesh.setMatrixAt(i, wobA.clone().multiply(lift).multiply(wobM).multiply(wobB).multiply(m)); mesh.instanceMatrix.needsUpdate = true; } }
+  }
   function worldFx(dt, now, objs) {
     for (const m of debris) { if (!m.visible) continue; const u = m.userData; u.t += dt; if (u.t > 2.5) { m.visible = false; continue; } if (m.position.y > .8) { u.v.y -= 320 * dt; m.position.addScaledVector(u.v, dt); m.rotation.x += u.w.x * dt; m.rotation.y += u.w.y * dt; if (m.position.y < .8) { m.position.y = .8; u.v.multiplyScalar(.3); u.v.y = Math.abs(u.v.y) * .4; } } }
     for (const m of scorch) { if (!m.visible) continue; m.userData.t += dt; if (m.userData.t > 40) m.material.opacity = Math.max(0, .7 - (m.userData.t - 40) / 8); if (m.userData.t > 48) m.visible = false; }
+    stepJolts(dt, objs);
     for (const [id, t] of wob) { const o = objs[id], k = Math.sin(t * 34) * Math.exp(-t * 7) * WOBBLY[o.type]; const nt = t + dt; if (nt > .6 || o.dead) { wob.delete(id); for (const [mesh, i, m] of objIdx[id] || []) { if (!o.dead) mesh.setMatrixAt(i, m); mesh.instanceMatrix.needsUpdate = true; } continue; } wob.set(id, nt);
       wobA.makeTranslation(o.p[0], 0, o.p[1]); wobB.makeTranslation(-o.p[0], 0, -o.p[1]); wobM.makeRotationAxis(new T.Vector3(o.v[0], 0, o.v[1]).normalize(), k);
       for (const [mesh, i, m] of objIdx[id] || []) { mesh.setMatrixAt(i, wobA.clone().multiply(wobM).multiply(wobB).multiply(m)); mesh.instanceMatrix.needsUpdate = true; } }
@@ -2658,5 +2678,5 @@ void main(){
     renderer.shadowMap.needsUpdate = !(PHONE3 || qLv > 0) || (frameNo++ & 1) === 0 || !sun.shadow.map; // тени через кадр на телефоне
     renderer.render(scene, camera);
   }
-  return { gunMesh, flameJet, pyre, weaponImage, ruin: () => ({ decals: ruinDecals, v: ruinV, fires: fireSpots, plumes: plumeSrc }), scene, camera, MAT, smashWall, flash: (p, h, s) => flashAt(at(p, h), s), puff: (p, h) => puffAt(at(p, h)), hitNear: (objs, p) => hitNear(objs, p), chars, frame, resize, setQuality, quality: () => qLv, project, screenToGround, killObj, preview, renderer, CAM_F, CAM_R, bloodAt, altarBroken, breakGlass, reviveObj, boom, objState, debris: (p, h, n, col, sp, sz) => debrisAt(at(p, h), n, col, sp, sz) };
+  return { gunMesh, flameJet, pyre, weaponImage, ruin: () => ({ decals: ruinDecals, v: ruinV, fires: fireSpots, plumes: plumeSrc }), scene, camera, MAT, smashWall, flash: (p, h, s) => flashAt(at(p, h), s), puff: (p, h) => puffAt(at(p, h)), hitNear: (objs, p) => hitNear(objs, p), chars, frame, resize, jolt, launch, setQuality, quality: () => qLv, project, screenToGround, killObj, preview, renderer, CAM_F, CAM_R, bloodAt, altarBroken, breakGlass, reviveObj, boom, objState, debris: (p, h, n, col, sp, sz) => debrisAt(at(p, h), n, col, sp, sz) };
 })();
