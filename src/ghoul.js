@@ -73,15 +73,16 @@ const GhoulRig = (() => {
       for (let i = 0; i < p.count; i++) { NP.push(p.getX(i), p.getY(i), p.getZ(i)); NO.push(p.getX(i), p.getY(i), p.getZ(i)); Jn.push(joint, 0, 0, 0); Wn.push(1, 0, 0, 0); MAT.push(mat); }
       if (g.index) for (let i = 0; i < g.index.count; i++) I.push(base + g.index.getX(i)); else for (let i = 0; i < p.count; i++) I.push(base + i); }
     // юбка по фигуре: на каждой высоте — эллипс вокруг тела (обе ноги внутри) с запасом и расклёшенным подолом
+    const armW = v => { let w = 0; for (let j = 0; j < 4; j++) { const b = Jn[v * 4 + j]; if ((b >= 4 && b <= 6) || (b >= 10 && b <= 12)) w += Wn[v * 4 + j]; } return w; };
     function skirt(yTop, yBot, flare, mat) { const R = 7, S = 28, pos = [], idx = [], n = NP.length / 3;
       for (let k = 0; k <= R; k++) { const f = k / R, yy = yTop + (yBot - yTop) * f; let mx = 0, z0 = 1e9, z1 = -1e9;
-        for (let v = 0; v < n; v++) { if (MAT[v] || Math.abs(NO[v * 3 + 1] - yy) > .9 || (yy > 4.2 && Math.abs(NO[v * 3]) > 10.5)) continue; /* выше пояса не захватываем руки */ mx = Math.max(mx, Math.abs(NP[v * 3])); z0 = Math.min(z0, NP[v * 3 + 2]); z1 = Math.max(z1, NP[v * 3 + 2]); }
-        const m = .35 + flare * f * f, rx = mx + m, rz = (z1 - z0) / 2 + m, cz = (z0 + z1) / 2;
+        for (let v = 0; v < n; v++) { if (MAT[v] || Math.abs(NO[v * 3 + 1] - yy) > .9 || armW(v) > .3) continue; /* руки в обмер не берём */ mx = Math.max(mx, Math.abs(NP[v * 3])); z0 = Math.min(z0, NP[v * 3 + 2]); z1 = Math.max(z1, NP[v * 3 + 2]); }
+        const m = .35 + flare * f * f, rx = mx + m, rz = (z1 - z0) / 2 + m + 1.1 * f, cz = (z0 + z1) / 2 + .5 * f;
         for (let i = 0; i < S; i++) { const a = i / S * Math.PI * 2, w = 1 + .05 * Math.sin(a * 6 + k) * f; pos.push(Math.sin(a) * rx * w, yy - f * f * .3, cz + Math.cos(a) * rz * w); } }
       for (let k = 0; k < R; k++) for (let i = 0; i < S; i++) { const a = k * S + i, b = k * S + (i + 1) % S, c = a + S, d = b + S; idx.push(a, b, c, b, d, c); }
       const base = NP.length / 3; // верх — к поясу, подол — к бёдрам (правое/левое по стороне), между ними плавно: юбка идёт за ногами
-      for (let v = 0; v < pos.length / 3; v++) { const k = Math.floor(v / S), f = Math.min(1, (k / R) * 1.25), xr = pos[v * 3] / Math.max(1, Math.abs(pos[v * 3]) + 2.5), wr = (.5 + .5 * xr) * f, wl = (.5 - .5 * xr) * f;
-        NP.push(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]); NO.push(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]); Jn.push(1, 7, 13, 0); Wn.push(1 - f, wr, wl, 0); MAT.push(mat); }
+      for (let v = 0; v < pos.length / 3; v++) { const k = Math.floor(v / S), f = Math.min(1, k / R), xr = pos[v * 3] / Math.max(1, Math.abs(pos[v * 3]) + 2.5), wr = (.5 + .5 * xr) * f, wl = (.5 - .5 * xr) * f;
+        NP.push(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]); NO.push(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]); Jn.push(1, NB, NB + 1, 0); Wn.push(1 - f, wr, wl, 0); MAT.push(mat); } /* NB, NB+1 — кости юбки: между поясом и бедром, у падающих — к поясу */
       for (const i of idx) I.push(base + i); }
     const L = (x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) => new T.Matrix4().compose(V(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz)), V(sx, sy, sz));
     const FRONT = V(0, 0, 1), head = restFrame(bind[3][0], bind[3][1], FRONT), chestF = restFrame(bind[2][0], bind[2][1], FRONT), hipF = restFrame(bind[0][0], bind[0][1], FRONT);
@@ -98,7 +99,7 @@ const GhoulRig = (() => {
       add(hairShell(Math.PI * .56), H(L(0, 4.1, -.5, 3.75, 3.85, 3.9, -.3)), 3, 4);
       for (let i = 0; i < 9; i++) { const a = -2.4 + i * .6; add(new T.CylinderGeometry(.55, .15, 8 + (i % 3) * 1.5, 5), H(L(Math.sin(a) * 3, -.2 - (i % 3) * .6, Math.cos(a) * 2.8 - .3, 1, 1, 1, Math.cos(a) * .18, 0, -Math.sin(a) * .2)), 3, 4); } }
     if (GK === 1) { add(new T.SphereGeometry(1, 12, 8), H(L(0, 6.1, -2.6, 1.7, 1.3, 1.5)), 3, 5); skirt(4.6, -9.6, 1.6, 7); } // пучок под платком, юбка до колен
-    if (GK === 2) skirt(4.4, -2.8, 1.1, 7); if (GK === 4) skirt(4.4, -7.6, .9, 7);
+    if (GK === 2) skirt(4.4, -2.8, .55, 7); if (GK === 4) skirt(4.4, -7.6, .9, 7);
     if (GK === 3) for (let i = 0; i < 9; i++) add(new T.SphereGeometry(1, 8, 6), L(Math.sin(i * 2.4) * 2.6, -1.2 + Math.cos(i * 1.7) * 1.1, .6 + Math.sin(i * 1.3) * 2.2, 1.1 + (i % 3) * .3, .8, 1.3 + (i % 2) * .4), 0, 6); // кишки и рваный край
     // ---------- 4) геометрия и шейдер ----------
     const geometry = new T.BufferGeometry();
@@ -111,7 +112,7 @@ const GhoulRig = (() => {
     const toneArr = new Float32Array(capacity * 3), tone = new T.InstancedBufferAttribute(toneArr, 3); tone.setUsage(T.DynamicDrawUsage); geometry.setAttribute('aTone', tone);
     const clothArr = new Float32Array(capacity * 3), cloth = new T.InstancedBufferAttribute(clothArr, 3); cloth.setUsage(T.DynamicDrawUsage); geometry.setAttribute('aCloth', cloth);
     const hurtArr = new Float32Array(capacity), hurtA = new T.InstancedBufferAttribute(hurtArr, 1); hurtA.setUsage(T.DynamicDrawUsage); geometry.setAttribute('aHurt', hurtA);
-    const palette = new Float32Array(capacity * NB * 16), texture = new T.DataTexture(palette, NB * 4, capacity, T.RGBAFormat, T.FloatType);
+    const NBX = NB + 2, palette = new Float32Array(capacity * NBX * 16), texture = new T.DataTexture(palette, NBX * 4, capacity, T.RGBAFormat, T.FloatType);
     texture.minFilter = texture.magFilter = T.NearestFilter; texture.generateMipmaps = false;
     const VS = `
       uniform highp sampler2D gBones; attribute vec4 jointIndices; attribute vec4 jointWeights; attribute vec3 orig; attribute float bmat; attribute vec3 aTone; attribute vec3 aCloth; attribute float aHurt;
@@ -233,7 +234,7 @@ const GhoulRig = (() => {
     // s: id, time, walk, yaw, x, z, scale, fall, atk (0..1 — фаза удара или крика; -1 — нет), wave, hit, kick, lost, burning, frozen, lift, skin, cloth; grip — сюда кладётся кисть со знаменем
     function pose(index, s) {
       const { id = 1, time: t = 0, walk = 0, yaw = 0, x: px = 0, z: pz = 0, scale = 1, fall = 0, atk = -1, wave = 0, hit = 0, kick = 0, lost: lost0 = 0, burning = false, frozen = false, lift = 0, skin = 0x8a9a80, cloth: clothHex = 0x6a5a4a, grip = null, back = false, hurt = 0 } = s;
-      const lost = GK === 3 ? lost0 | 4 : lost0, st = Math.sin(walk), A = atk >= 0 ? Math.sin(Math.min(1, atk) * Math.PI) : 0;
+      const stagK = 0, lost = GK === 3 ? lost0 | 4 : lost0, st = Math.sin(walk), A = atk >= 0 ? Math.sin(Math.min(1, atk) * Math.PI) : 0;
       const kneel = ease(Math.min(1, fall / .4)) * (back ? 0 : 1), topple = ease(back ? Math.min(1, fall) : Math.max(0, (fall - .4) / .6)), alive = 1 - Math.max(kneel, back ? topple : 0);
       const stag = Math.min(1, kick * 1.4 + hit * .5), burn = burning && fall < .01 ? 1 : 0, twT = (t + id * 1.37) % (3.6 + (id % 5) * .5), twitch = twT < .25 ? Math.sin(twT / .25 * Math.PI) : 0;
       const crawl = lost & 4;
@@ -252,12 +253,12 @@ const GhoulRig = (() => {
       } else { // ---- на ногах ----
         const fat = GK === 1, drag = GK === 2, scr = GK === 4, hunch = (GK === 0 ? .65 : fat ? .3 : drag ? -.25 : .55) * alive;
         const sway = fat ? 1.8 : drag ? 1.3 : .6, swayX = st * sway * alive, scream = scr ? A : 0;
-        const root = 23.2 + (1 - Math.abs(st)) * (fat ? .5 : 1) - stag * 1.2 - kneel * 10.5 - (GK === 0 ? .8 : 0);
+        const root = 23.2 + (1 - Math.abs(st)) * (fat ? .5 : 1) - stag * 1.2 - kneel * (1 - topple) * 10.5 - (GK === 0 ? .8 : 0); /* упал — ноги выпрямились */
         world.position.set(px, lift + topple * 3.5 * scale, pz); world.rotation.set(topple * (back ? -1.42 : 1.38), yaw, burn * Math.sin(t * 9) * .05 + (fat ? st * .05 : 0), 'YXZ'); world.scale.setScalar(scale); world.updateMatrix(); instance.copy(world.matrix); mesh.setMatrixAt(index, instance);
         const tw = st * (drag ? -.28 : .16) * alive; refP.set(Math.sin(-tw * .6), 0, Math.cos(tw * .6)); refC.set(Math.sin(tw), 0, Math.cos(tw)); refN.set(Math.sin(tw * .5 + twitch * .4 * (id % 2 ? 1 : -1)), scream * .9, 1).normalize();
-        pelvis.set(-swayX, root + bind[0][0].y, -.4 - kneel * 2); waist.set(-swayX * .6, root + bind[1][0].y, .2 * hunch + kneel * 1.2);
-        chest.set(swayX * .35, root + bind[2][0].y - stag * .6 + Math.sin(t * 2 + id) * .2, (1.6 + 1.6 * hunch - stag * 3 - scream * 2.6) + kneel * 3.5);
-        neck.set(swayX * .4 + twitch * .6, root + bind[3][0].y - .6 - hunch * 1.4 - stag * .8 + scream * .6, (3.4 + 3.6 * hunch - stag * 4 - scream * 3.2) + kneel * 5);
+        const kn = kneel * (1 - topple); pelvis.set(-swayX, root + bind[0][0].y, -.4 - kn * 2); waist.set(-swayX * .6, root + bind[1][0].y, .2 * hunch + kn * 1.2);
+        chest.set(swayX * .35, root + bind[2][0].y - stag * .6 + Math.sin(t * 2 + id) * .2, (1.6 + 1.6 * hunch - stag * 3 - scream * 2.6) + kn * 3.5);
+        neck.set(swayX * .4 + twitch * .6, root + bind[3][0].y - .6 - hunch * 1.4 - stag * .8 + scream * .6, (3.4 + 3.6 * hunch - stag * 4 - scream * 3.2) + kn * 5);
         face.copy(neck).add(ref.set(twitch * (id % 2 ? 1.5 : -1.5) + burn * Math.sin(t * 7) * 1.2 + (GK === 0 ? Math.sin(id) * 1.2 : 0), 7.2 - stag * .6 - hunch * .3 + scream * .4, 1.8 + hunch * .35 - scream * 3.4 - stag * 1.6));
         write(0, pelvis, waist, refP); write(1, waist, chest, refC); write(2, chest, neck, refC);
         if (lost & 16) { bones[3].makeScale(0, 0, 0).setPosition(neck); stump(neck, 1.7); } else write(3, neck, face, refN);
@@ -266,7 +267,7 @@ const GhoulRig = (() => {
           for (let leg = 0; leg < 2; leg++) { const i = 4 + si * 6 + leg * 3; anchor.copy(bind[i][0]).applyMatrix4(bones[leg ? 0 : 2]);
             if (lost & (leg ? 4 : (si ? 2 : 1))) { for (let k = i; k < i + 3; k++) bones[k].makeScale(0, 0, 0).setPosition(anchor); stump(anchor, leg ? 2.2 : 1.9); continue; }
             if (leg) { const str = st * side * alive, lf = Math.max(0, str) * (fat ? 1.6 : drag ? 2.2 : 1.9) * alive, cross = drag ? -side * 2.2 * alive : 0, wide = fat ? 7.4 : 5.4;
-              end.set(side * (wide + stag * .8) + cross, 3.2 + lf + kneel * 1.5 + (drag ? 1.2 : 0), str * (fat ? 4.2 : 5.4) - kneel * 2 - (GK === 0 && side < 0 ? 1.6 : 0)); if (back && fall > 0) end.x += side * Math.min(1, fall * 1.6) * (1.5 + (id % 3));
+              end.set(side * (wide + stag * .8) + cross, 3.2 + lf + kneel * 1.5 + (drag ? 1.2 : 0), str * (fat ? 4.2 : 5.4) - kneel * 2 - (GK === 0 && side < 0 ? 1.6 : 0));
               ref.set(side * .25, 0, 1); solve(anchor, end, length[i] * 1.03, length[i + 1] * 1.03, ref); write(i, anchor, mid); write(i + 1, mid, end);
               const toe = Math.max(0, -str) * .9 * alive; tip.set(end.x + side * .2 - (GK === 0 && side < 0 ? 1.2 : 0), end.y - (drag ? 2.6 : 1.7) + toe * .6 + kneel * 1.2, end.z + (drag ? 4.2 : 4.9) - toe * .4 - kneel * 1.6); write(i + 2, end, tip, down); continue; }
             const swing = -st * side * alive; let ext = fat ? 13.6 : 10.8;
@@ -283,7 +284,9 @@ const GhoulRig = (() => {
             solve(anchor, end, length[i] * 1.06, length[i + 1] * 1.06, ref); write(i, anchor, mid); write(i + 1, mid, end); write(i + 2, end, tip, front);
             if (flagHand) grip.copy(tip).lerp(end, .45); } }
       }
-      for (let i = 0; i < NB; i++) bones[i].toArray(palette, (index * NB + i) * 16);
+      for (let i = 0; i < NB; i++) bones[i].toArray(palette, (index * NBX + i) * 16);
+      { const a = crawl ? 0 : .8 * (1 - Math.sin(Math.min(1, fall) * Math.PI) * .85) * (1 - stagK), e1 = bones[1].elements; // юбка: живой — наполовину за бедром, падает — только за поясом
+        for (let q = 0; q < 2; q++) { const eL = bones[q ? 13 : 7].elements, o = (index * NBX + NB + q) * 16, legGone = lost & 4; for (let k = 0; k < 16; k++) palette[o + k] = legGone ? e1[k] : e1[k] * (1 - a) + eL[k] * a; } }
       color.setRGB(1, 1, 1); if (burning) color.copy(char); if (frozen) color.lerp(ice, .58); if (hit > 0) color.lerp(white, Math.min(.35, hit * .35)); mesh.setColorAt(index, color);
       tmpC.setHex(skin); toneArr.set([tmpC.r, tmpC.g, tmpC.b], index * 3); tmpC.setHex(clothHex); clothArr.set([tmpC.r, tmpC.g, tmpC.b], index * 3); hurtArr[index] = Math.max(0, Math.min(1, hurt));
     }
