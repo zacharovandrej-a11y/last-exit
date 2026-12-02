@@ -296,6 +296,7 @@ function sfx(k, v = 1) {
   else if (k === 'pick') tone(700, 1200, .12, .2);
   else if (k === 'bonus') { tone(600, 1400, .25, .22, 'triangle'); }
   else if (k === 'hit') noise(260, .07, .22, 'lowpass');
+  else if (k === 'scream') { tone(700, 1500, 1.1, .22, 'sawtooth'); tone(1050, 1900, 1.0, .14, 'square'); noise(2600, .9, .16, 'bandpass'); }
   else if (k === 'wave') tone(120, 60, .8, .4, 'sawtooth');
   else if (k === 'rel') tone(300, 500, .08, .12, 'square');
 }
@@ -342,6 +343,7 @@ function loop(now) {
           z.freezeWalk = z.walk;
         }
       }
+      if (zb.ty === 7 && (zb.fl & 1) && !(z.fl & 1)) { z.scrSince = now / 1000; sfx('scream', vol(p)); }
       z.lp = p; z.p = p; z.ty = zb.ty; z.lost = zb.lost; z.fl = zb.fl;
       const facingBack = !(zb.lost & 4) && (zb.ty === 1 && raiderBackKick(id) && (zb.fl & 1) ||
         zb.ty === 0 && streetWalksBackward(id) && !(zb.fl & 1));
@@ -353,6 +355,7 @@ function loop(now) {
       zl.push(z); }
     for (const id of zst.keys()) if (!S.b.z.has(id)) zst.delete(id);
   }
+  if (window.__zdemo) for (const z of window.__zdemo) zl.push(z); // отладка: показать врагов без волны
   // стрельба
   const W = ZW[myW]; bloom = Math.max(0, bloom - dt * .35);
   if (relT > 0) { relT -= dt; if (relT <= 0) ammo[myW] = magOf(myW); }

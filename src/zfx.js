@@ -297,6 +297,24 @@ const ZFX = (() => {
   const enforcerTone = seed => ENFORCER_SKIN[Math.floor((seed || 0) / 2) % ENFORCER_SKIN.length];
   let enforcerSkinCount = 0;
   // громила и босс — цельная мускулистая модель со скелетом (src/brute.js)
+  // налётчик, толстая баба, знаменосец в платье, ползун, крикун — реалистичные тела (src/ghoul.js, 02.12)
+  const GR = {}; if (raiderRig) for (const [k, n] of [['walker', ZN], ['fat', 120], ['drag', 120], ['crawler', 200], ['screamer', 80]]) { GR[k] = GhoulRig.create(T, RAIDER_SUIT_MODEL, n, k); GR[k].n = 0; GR[k].cap0 = n; scene.add(GR[k].mesh, GR[k].cap); }
+  const G_SKIN = [0x8e9a84, 0x9a9488, 0x7f8a7a, 0xa69c8e, 0x6e6a60, 0x8a8478], G_CL = [0x7a2a24, 0x2e4a6a, 0x5a5a52, 0xb0a890, 0x3a5a3a, 0x8a6a3a, 0x6a3a5a, 0xc0b8a0];
+  const G_DRESS = { fat: [0x6a2a4a, 0x2a4a7a, 0x5a6a3a, 0x7a3a2a], drag: [0xe0308a, 0x9a20e0, 0xe0a020, 0x20b8e0] };
+  const gGrip = new T.Vector3();
+  function drawGhoul(kind, z, sc, t, fall) {
+    const R = GR[kind]; if (!R || R.n >= R.cap0) return false; const seed = (z.seed !== undefined ? Math.floor(z.seed * 7) : 0) + z.id;
+    const flag = (kind === 'fat' || kind === 'drag') && !(z.lost & 1), frozen = z.fl & 8, wave = frozen || fall ? 0 : Math.sin(t * 4.8 + (z.seed || 0));
+    const atk = z.ty === 7 ? (z.fl & 1 ? Math.min(1, (t - (z.scrSince ?? t)) / 1.4) : -1) : (z.fl & 1 && !frozen ? (t * 1.6 + z.id * .3) % 1 : -1);
+    const k = { walker: .88, fat: .8, drag: .95, crawler: 1.2, screamer: 1.17 }[kind];
+    R.pose(R.n, { id: z.id, time: t, walk: z.walk * (kind === 'fat' ? .55 : kind === 'crawler' ? .9 : .62), yaw: z.yaw, x: z.p[0], z: z.p[1], scale: sc * k, fall, atk, wave, hit: z.flash, kick: z.kick || 0, lost: z.lost,
+      burning: z.fl & 2, frozen, lift: z.fl & 4 ? 8 * Math.abs(Math.sin(t * 6)) : 0, skin: kind === 'screamer' ? 0xb4b2a8 : kind === 'drag' ? 0xc8a48a : G_SKIN[seed % G_SKIN.length],
+      cloth: G_DRESS[kind] ? G_DRESS[kind][seed % 4] : G_CL[seed % G_CL.length], grip: flag ? gGrip : null });
+    if (flag) { R.mesh.getMatrixAt(R.n, base); bannerPivot.makeTranslation(gGrip.x, gGrip.y, gGrip.z);
+      bannerPivot.multiply(tmp.makeRotationZ(kind === 'drag' ? -.15 + wave * .3 : .1 + wave * .12)); bannerPivot.multiply(tmp.makeRotationX(kind === 'drag' ? -.1 : .12)); base.multiply(bannerPivot);
+      enemyPart(flagPole, poleCount++, enemyColor(0xa48261, z, t), 0, kind === 'drag' ? -6 : 4, 0, 1, 1, 1); enemyPart(banners, bannerCount++, enemyColor(0xffffff, z, t), 0, kind === 'drag' ? 17.4 : 27.4, 0, 23, 16, 18, 0, 0, -1.36); }
+    R.n++; return true;
+  }
   const bruteRig = raiderRig ? BruteRig.create(T, RAIDER_SUIT_MODEL, 120, false) : null, bossRig = null; // босс — пока прежний
   if (bruteRig) scene.add(bruteRig.mesh, bruteRig.cap);
   let bruteCount = 0, bossCount = 0;
@@ -537,6 +555,7 @@ const ZFX = (() => {
     if (streetRig) streetRig.begin();
     bearerCount = poleCount = 0;
     if (bearerRig) bearerRig.begin();
+    for (const k in GR) { GR[k].n = 0; GR[k].begin(); }
     const t = now / 1000;
     bannerTime.value = t;
     suitCount = markCount = bannerCount = enforcerSkinCount = printCount = supportCount = denimCount = waistCount = cottonCount = 0;
@@ -546,6 +565,9 @@ const ZFX = (() => {
       zShadow.setMatrixAt(shadowCount++, M4.compose(V3.set(z.p[0], .6, z.p[1]),
         Q.setFromEuler(E.set(0, z.ty === RAIDER ? z.yaw : 0, 0)),
         S3.set(Tz.r * 1.1, 1, Tz.r * (z.ty === RAIDER ? 2 : 1.1))));
+      if (z.ty === 6 ? drawGhoul('crawler', z, sc, t, fall) : z.ty === 7 ? drawGhoul('screamer', z, sc, t, fall) : z.ty === 0 ? drawGhoul('walker', z, sc, t, fall) : z.ty === STANDARD_BEARER ? drawGhoul('fat', z, sc, t, fall) : false) continue;
+      if (z.ty === RAIDER_SUPPORT && GR.drag && !fall) supportRings.setMatrixAt(supportCount++, M4.compose(V3.set(z.p[0], .9, z.p[1]), Q.identity(), S3.set(SUPPORT_RADIUS, 1, SUPPORT_RADIUS)));
+      if (z.ty === RAIDER_SUPPORT && drawGhoul('drag', z, sc, t, fall)) continue;
       if (z.ty === RAIDER) drawRaider(z, sc, t);
       else if (z.ty === STANDARD_BEARER || z.ty === RAIDER_SUPPORT) {
         if (z.ty === RAIDER_SUPPORT && !fall) {
@@ -561,6 +583,7 @@ const ZFX = (() => {
     if (bruteRig) bruteRig.upload(bruteCount); if (bossRig) bossRig.upload(bossCount);
     if (streetRig) streetRig.upload(streetCount);
     if (bearerRig) bearerRig.upload(bearerCount);
+    for (const k in GR) GR[k].upload(GR[k].n);
     flagPole.count = poleCount;
     zShadow.count = shadowCount; zShadow.instanceMatrix.needsUpdate = true;
     suit.count = suitCount;
@@ -587,7 +610,7 @@ const ZFX = (() => {
   // ===== попадание и смерть =====
   function hit(p, d, gore, z) { spray(p, 20, d, 4 + gore * 3, 90 + gore * 40); if (Math.random() < .5) bloodAt(add(p, d, 12 + Math.random() * 20), 14 + gore * 5, .8); if (z) z.flash = .9; }
   // видимый размер врагов под рост игрока (~62 ед. = 1.8 м): налётчики ~1.75 м, громила ~2 м, бегун — взрослый человек на четвереньках
-  const ZVIS = [1.38, 1.2, 1.02, 1.12, .9, 1];
+  const ZVIS = [1.38, 1.2, 1.02, 1.12, .9, 1, 1, 1];
   const dying = [];
   function kill(p, d, g, ty, lost, z) {
     const sc = ZT[ty].sc * (ZVIS[ty] || 1);

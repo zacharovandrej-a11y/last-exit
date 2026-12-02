@@ -593,6 +593,8 @@ const ZT = [
   { n: 'знаменосец поддержки', hp: 52, sp: 50, r: 13, dmg: 0, sc: 1.2, wave: 1, xp: 2, ab: 0 },
   { n: 'громила', hp: 650, sp: 50, r: 20, dmg: 30, sc: 1.9, wave: 1, xp: 12, ab: 4 },
   { n: 'босс', hp: 3500, sp: 42, r: 30, dmg: 40, sc: 2.8, wave: 99, xp: 60, ab: 5, boss: 1 },
+  { n: 'ползун', hp: 36, sp: 36, r: 12, dmg: 9, sc: 1, wave: 3, xp: 2, ab: 0, low: 1 }, // без ног, пролезает под машинами
+  { n: 'крикун', hp: 75, sp: 54, r: 13, dmg: 6, sc: 1.05, wave: 4, xp: 5, ab: 0, scream: 1 }, // визгом будит и подгоняет всех вокруг
 ];
 const zAbil = (ty, w) => ZT[ty].ab & (w >= 5 ? 7 : 4) | (w >= 12 && ty === 0 ? 1 : 0); // бегуны прыгают через заборы с 5-й волны; ходоки — с 12-й
 const ZPERK = [
@@ -617,6 +619,8 @@ const FIRST_WAVE_TYPES = [0, 1, RAIDER_SUPPORT, 2, 0, 4, 0];
 function zPickType(w, rnd, index) {
   const r = rnd();
   if (w === 1 && index < FIRST_WAVE_TYPES.length) return FIRST_WAVE_TYPES[index];
+  if (w >= 4 && r > .96) return 7;
+  if (w >= 3 && r > .88) return 6;
   if (r < (w < 5 ? .045 : .08)) return 4;
   if (r < .115) return RAIDER_SUPPORT;
   if (r < .22) return 2;
