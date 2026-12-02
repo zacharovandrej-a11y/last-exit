@@ -2576,8 +2576,12 @@ void main(){
   let worldBuilt = null, W3 = 1, H3 = 1;
   const tmpV = new T.Vector3(), tmpA = new T.Vector3(), tmpB = new T.Vector3();
   const VIEW = 470; // сколько единиц карты видно по короткой стороне экрана
+  // авто-качество (с 02.12): 0 — полное, 1 — разрешение ×.8, 2 — ×.65 и тени 1024, 3 — ×.5 и тени 512; тени на телефоне считаются через кадр
+  const QPR = [1, .8, .65, .5], QSH = [lowEnd ? 1024 : 2048, lowEnd ? 1024 : 1536, 1024, 512], PHONE3 = matchMedia('(pointer:coarse)').matches; let qLv = 0, frameNo = 0;
+  renderer.shadowMap.autoUpdate = false;
+  function setQuality(l) { l = Math.max(0, Math.min(3, l)); if (l === qLv) return qLv; qLv = l; const sz = QSH[l]; if (sun.shadow.mapSize.x !== sz) { sun.shadow.mapSize.set(sz, sz); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } resize(W3, H3); return qLv; }
   function resize(w, h) {
-    W3 = w; H3 = h; renderer.setPixelRatio(HD ? Math.min(devicePixelRatio || 1, lowEnd ? 1.25 : 1.75) : Math.min(devicePixelRatio || 1, PIXH / Math.min(w, h))); renderer.setSize(w, h, false);
+    W3 = w; H3 = h; renderer.setPixelRatio(Math.max(.5, QPR[qLv] * (HD ? Math.min(devicePixelRatio || 1, lowEnd || PHONE3 ? 1.25 : 1.75) : Math.min(devicePixelRatio || 1, PIXH / Math.min(w, h))))); renderer.setSize(w, h, false);
     applyFrustum();
   }
   const bufV = new T.Vector2(), SIN_EL = CAM_OFF.y / CAM_OFF.length();
@@ -2651,7 +2655,8 @@ void main(){
     transport.visible = phase === 1 && matchT < DROP_T + 4;
     if (transport.visible) { const sp = add(shipS, shipD, SHIP_V * matchT); transport.position.set(sp[0], 250, sp[1]); transport.rotation.set(0, Math.atan2(shipD[0], shipD[1]), 0); }
     if (st.extra) st.extra(dt, now);
+    renderer.shadowMap.needsUpdate = !(PHONE3 || qLv > 0) || (frameNo++ & 1) === 0 || !sun.shadow.map; // тени через кадр на телефоне
     renderer.render(scene, camera);
   }
-  return { gunMesh, flameJet, pyre, weaponImage, ruin: () => ({ decals: ruinDecals, v: ruinV, fires: fireSpots, plumes: plumeSrc }), scene, camera, MAT, smashWall, flash: (p, h, s) => flashAt(at(p, h), s), puff: (p, h) => puffAt(at(p, h)), hitNear: (objs, p) => hitNear(objs, p), chars, frame, resize, project, screenToGround, killObj, preview, renderer, CAM_F, CAM_R, bloodAt, altarBroken, breakGlass, reviveObj, boom, objState, debris: (p, h, n, col, sp, sz) => debrisAt(at(p, h), n, col, sp, sz) };
+  return { gunMesh, flameJet, pyre, weaponImage, ruin: () => ({ decals: ruinDecals, v: ruinV, fires: fireSpots, plumes: plumeSrc }), scene, camera, MAT, smashWall, flash: (p, h, s) => flashAt(at(p, h), s), puff: (p, h) => puffAt(at(p, h)), hitNear: (objs, p) => hitNear(objs, p), chars, frame, resize, setQuality, quality: () => qLv, project, screenToGround, killObj, preview, renderer, CAM_F, CAM_R, bloodAt, altarBroken, breakGlass, reviveObj, boom, objState, debris: (p, h, n, col, sp, sz) => debrisAt(at(p, h), n, col, sp, sz) };
 })();

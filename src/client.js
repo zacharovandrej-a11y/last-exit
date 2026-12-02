@@ -38,6 +38,7 @@ const newCode = () => { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ'; let s = ''; for (le
 $('quick').onclick = async () => { const l = (await refreshRooms()) || []; const f = l.filter(r => r.n < 4 && r.st !== 'over').sort((a, b) => (a.st === 'wait' ? -1 : 0) - (b.st === 'wait' ? -1 : 0) || a.w - b.w)[0]; connect(f ? f.c : newCode()); };
 $('create').onclick = () => connect(newCode());
 $('go').onclick = () => { send({ t: 'start' }); audioInit(); };
+$('bat').onclick = () => setBatt(!batt);
 const portraitURL = hero => '/heroes/' + hero.id + '.webp';
 const heroButtons = PLAYABLE_HEROES.map((hero, i) => {
   const button = document.createElement('button'), image = document.createElement('img'), label = document.createElement('span');
@@ -300,10 +301,20 @@ function sfx(k, v = 1) {
 }
 // ===================== игровой цикл =====================
 let lastT = performance.now(), sendAcc = 0, hurtFlash = 0, lastHp = 1, fps = 60, zoom = 1;
+// ===== нагрев телефона (с 02.12): не больше 60 кадров (режим батареи — 30), авто-качество по частоте кадров =====
+let batt = (() => { try { return localStorage.getItem('zbat') === '1'; } catch (e) { return false; } })(), lastDraw = 0, qAcc = 0, qBad = 0, qGood = 0;
+function setBatt(v) { batt = v; try { localStorage.setItem('zbat', v ? '1' : '0'); } catch (e) { } const b = $('bat'); if (b) b.textContent = '🔋 Экономия батареи: ' + (v ? 'вкл (30 кадров)' : 'выкл'); }
+setBatt(batt);
+function autoQ(dt) { // dt — между нарисованными кадрами
+  const tgt = batt ? 30 : 60, f = 1 / Math.max(dt, .001); qAcc += dt; if (qAcc > 30) qAcc = 0;
+  if (f < tgt * .8) { qBad += dt; qGood = 0; } else if (f > tgt * .95) { qGood += dt; qBad = Math.max(0, qBad - dt); }
+  if (qBad > 2.5) { qBad = 0; G3.setQuality(G3.quality() + 1); } else if (qGood > 15 && G3.quality() > 0) { qGood = 0; G3.setQuality(G3.quality() - 1); } }
 function loop(now) {
   requestAnimationFrame(loop);
+  const minI = 1000 / (batt ? 30 : 60) - 2; if (now - lastDraw < minI) return; // лишние кадры экрана пропускаем
+  lastDraw = now;
   if ($('start').classList.contains('on')) G3.preview($('skin'), mySkin);
-  const elapsed = (now - lastT) / 1000, dt = Math.min(.05, elapsed); lastT = now; fps = fps * .95 + (1 / Math.max(dt, .001)) * .05;
+  const elapsed = (now - lastT) / 1000, dt = Math.min(.05, elapsed); lastT = now; if (elapsed < .5 && !document.hidden) autoQ(elapsed); fps = fps * .95 + (1 / Math.max(dt, .001)) * .05;
   const S = sampled(now), cur = lastSnap, playing = inRoom && cur && cur.st >= 1 && !$('lobby').classList.contains('on');
   // мой ввод
   let mv = [0, 0], aimV = null; fireHeld = false;
@@ -377,7 +388,7 @@ function loop(now) {
 function txt(s, x, y, size, col, align = 'center', weight = 800) { ctx.font = weight + ' ' + size + 'px system-ui,sans-serif'; ctx.textAlign = align; ctx.lineWidth = Math.max(2, size / 6); ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeText(s, x, y); ctx.fillStyle = col; ctx.fillText(s, x, y); }
 function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 function hud(now, dt, cur, meS, plist, zl) {
-  const dpr = Math.min(2, devicePixelRatio), W_ = innerWidth, H_ = innerHeight;
+  const dpr = Math.min(PHONE ? 1.5 : 2, devicePixelRatio), W_ = innerWidth, H_ = innerHeight;
   if (cv.width !== Math.round(W_ * dpr) || cv.height !== Math.round(H_ * dpr)) { cv.width = Math.round(W_ * dpr); cv.height = Math.round(H_ * dpr); G3.resize(W_, H_); }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W_, H_); btns = [];
   const pl_ = inRoom && cur && cur.st !== 0 && !$('lobby').classList.contains('on'); cv.style.cursor = pl_ && !touchUI ? 'none' : '';
