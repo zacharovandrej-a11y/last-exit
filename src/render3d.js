@@ -188,7 +188,7 @@ void main(){
  gl_FragColor.rgb*=.58+.42*sh;
 }`
   }));
-  ground.receiveShadow = true; scene.add(ground);
+  ground.receiveShadow = true; ground.renderOrder = -40; scene.add(ground); /* земля — первой, слои улиц поверх по порядку */
 
   // ===== объекты мира (instanced) =====
   const geo = {
@@ -822,7 +822,7 @@ void main(){
     const m = GROUNDED ? new T.MeshLambertMaterial({ color: 0xffffff, map: TX[name] }) : MAT({ color: 0xffffff, map: TX[name] });
     const facade = ['plaster', 'stucco', 'brick', 'ashlar', 'concrete', 'adobe'].includes(name);
     m.customProgramCacheKey = () => (facade ? 'facade' : 'surface') + '|' + scale;
-    if (off) { const rank = { 3: 1, 5: 2, 8: 3, 10: 4, 12: 5, 13: 6, 16: 7 }[off] || 1; m.polygonOffset = true; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = -rank; } // плоские слои улиц по порядку: на телефоне (грубая глубина) не мерцают
+    if (off) { m.depthTest = false; m.depthWrite = false; } // плоские слои улиц рисуются строго по порядку (renderOrder) без проверки глубины — мерцать нечему (с 04.12)
     m.onBeforeCompile = sh => {
       sh.uniforms.zc = U.zc; sh.uniforms.zrho = U.zrho;
       sh.vertexShader = 'varying vec3 vWP;varying vec3 vWN;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef USE_INSTANCING\nmat4 mw_=modelMatrix*instanceMatrix;\n#else\nmat4 mw_=modelMatrix;\n#endif\nvWP=(mw_*vec4(transformed,1.)).xyz;vWN=normalize(mat3(mw_)*objectNormal);');
@@ -1325,7 +1325,7 @@ void main(){
     const plan = planStreets(objs), paths = []; streetPlan = plan;
     for (const walk of plan.walks) for (let i = 1; i < walk.points.length; i++) paths.push([walk.points[i - 1], walk.points[i]]);
     const layer = (segments, width, y, tx, color, caps = true) => {
-      const mesh = new T.InstancedMesh(streetPlane, texMat(tx, 48, Math.round(y * 100)), segments.length); // слой — свой сдвиг глубины: на телефоне не мерцает
+      const mesh = new T.InstancedMesh(streetPlane, texMat(tx, 48, Math.round(y * 100)), segments.length); mesh.renderOrder = -19 + Math.round(y * 100); // порядок слоя: ниже — раньше
       segments.forEach(([a, b], i) => { const d = sub(b, a), length = len(d);
         mesh.setMatrixAt(i, M((a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2, width, 1, length + (caps ? 0 : 2), Math.atan2(d[0], d[1])));
         mesh.setColorAt(i, new T.Color(color)); });
@@ -1333,7 +1333,7 @@ void main(){
       if (!caps) return;
       // круглые «шайбы» в узлах: стыки и повороты дорог гладкие, без торчащих углов прямоугольников
       const nodes = new Map(); for (const [a, b] of segments) for (const q of [a, b]) nodes.set(Math.round(q[0]) + ',' + Math.round(q[1]), q);
-      const cm = new T.InstancedMesh(roadCap, texMat(tx, 48, Math.round(y * 100)), nodes.size); let i = 0;
+      const cm = new T.InstancedMesh(roadCap, texMat(tx, 48, Math.round(y * 100)), nodes.size); cm.renderOrder = -19 + Math.round(y * 100); let i = 0;
       for (const q of nodes.values()) { cm.setMatrixAt(i, M(q[0], y, q[1], width, 1, width)); cm.setColorAt(i++, new T.Color(color)); }
       cm.receiveShadow = true; cm.frustumCulled = false; scene.add(cm); streetMeshes.push(cm);
     };
