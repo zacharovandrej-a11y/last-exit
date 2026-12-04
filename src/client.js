@@ -256,7 +256,7 @@ function popDmg(z, dmg) { const now = performance.now() / 1000, last = pops.find
   return; /* цифры урона убраны по просьбе Андрея (04.12) — и так видно по полоске жизни */ if (last) { last.v += dmg; last.t = 0; return; } pops.push({ zid: z.id, p: [...z.p], h: 40 * ZT[z.ty].sc, v: dmg, t: 0, t0: now, dx: (Math.random() - .5) * 20 }); if (pops.length > 40) pops.shift(); }
 function killPop(p, ty) { const now = performance.now() / 1000; killChain = now - killT < 1.1 ? killChain + 1 : 1; killT = now;
   /* ✖ над убитым убран (04.12) */
-  if (killChain >= 2) chainPop = { n: killChain, t: 0 };
+  /* надписи серий убраны по просьбе Андрея (04.12) */
   if (A) { gunTick(180, .12, .25); gunTick(900, .05, .12); } }
 const CHAIN = ['', '', 'ДУПЛЕТ!', 'ТРОЙНОЕ!', 'ЧЕТВЕРНОЕ!', 'МЯСОРУБКА!'];
 function drawPops(dt) {
