@@ -534,7 +534,7 @@ void main(){
         L.push([geo.box, RX(fx * 13.1, 13, fz * 13.1, 29, 2.6, .9, 0, ry, (fz || fx) > 0 ? .78 : -.78), F]); }
       for (const x of [-1, 1]) for (const z of [-1, 1]) L.push([geo.box, RX(x * 12.4, 13, z * 12.4, 3, 26, 3), D]);
       for (const y of [1.4, 24.6]) for (const [x, z, sx, sz] of [[0, 12.4, 26, 3], [0, -12.4, 26, 3], [12.4, 0, 3, 26], [-12.4, 0, 3, 26]]) L.push([geo.box, RX(x, y, z, sx, 2.8, sz), D]);
-      for (let i = 0; i < 4; i++) L.push([geo.box, RX(-8.4 + i * 5.6, 25.6, 0, 5, .9, 22.4), [W, 0x9a7a4c][i % 2]]);
+      for (let i = 0; i < 4; i++) L.push([geo.box, RX(-8.4 + i * 5.6, 26.1, 0, 5, .9, 22.4), [W, 0x9a7a4c][i % 2]]); /* крышка выше рамки — не мерцает */
       L.push([geo.box, RX(0, 14, 13.2, 9, 5, .2), 0x1c1712]); // маркировка трафаретом
       return mergeG(L); })();
     // армейский ящик для патронов: зелёный, крышка с рёбрами, защёлки, ручки, жёлтая маркировка
@@ -2622,6 +2622,7 @@ void main(){
   // авто-качество (с 02.12): 0 — полное, 1 — разрешение ×.8, 2 — ×.65 и тени 1024, 3 — ×.5 и тени 512; тени на телефоне считаются через кадр
   const QPR = [1, .8, .65, .5], QSH = [lowEnd ? 1024 : 2048, lowEnd ? 1024 : 1536, 1024, 512], PHONE3 = matchMedia('(pointer:coarse)').matches; let qLv = 0, frameNo = 0;
   renderer.shadowMap.autoUpdate = false;
+  const sunF = new T.Vector3(), sunR = new T.Vector3(), sunU = new T.Vector3(), sunP = new T.Vector3(); let sunMoved = true;
   function setQuality(l) { l = Math.max(0, Math.min(3, l)); if (l === qLv) return qLv; qLv = l; const sz = QSH[l]; if (sun.shadow.mapSize.x !== sz) { sun.shadow.mapSize.set(sz, sz); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } resize(W3, H3); return qLv; }
   function resize(w, h) {
     W3 = w; H3 = h; renderer.setPixelRatio(Math.max(.5, QPR[qLv] * (HD ? Math.min(devicePixelRatio || 1, lowEnd || PHONE3 ? 1.25 : 1.75) : Math.min(devicePixelRatio || 1, PIXH / Math.min(w, h))))); renderer.setSize(w, h, false);
@@ -2634,7 +2635,12 @@ void main(){
     if (!HD) { renderer.getDrawingBufferSize(bufV); const px = (camera.top - camera.bottom) / Math.max(1, bufV.y), a = Math.round(dot(p, CAM_R) / px) * px, b = Math.round(dot(p, CAM_F) / (px / SIN_EL)) * (px / SIN_EL); p = add(mul(CAM_R, a), CAM_F, b); }
     camera.position.set(p[0] + CAM_OFF.x, CAM_OFF.y, p[1] + CAM_OFF.z); camera.lookAt(p[0], 0, p[1]); camera.updateMatrixWorld();
     // тень считаем вокруг камеры; шаг привязки к текселю — чтобы тени не дрожали
-    const sx = Math.round(p[0] / 4) * 4, sz = Math.round(p[1] / 4) * 4; sun.target.position.set(sx, 0, sz); sun.position.set(sx + SUN_DIR.x * 1500, SUN_DIR.y * 1500, sz + SUN_DIR.z * 1500); sun.target.updateMatrixWorld(); }
+    // тень привязана к сетке её пикселей в пространстве солнца — края не дрожат при движении (с 04.12)
+    const tx = 1600 / sun.shadow.mapSize.x, F_ = sunF.copy(SUN_DIR).normalize(), Rt = sunR.set(0, 1, 0).cross(F_).normalize(), Up = sunU.copy(F_).cross(Rt), P_ = sunP.set(p[0], 0, p[1]);
+    const ka = Math.round(P_.dot(Rt) / tx) * tx, kb = Math.round(P_.dot(Up) / tx) * tx, kc = P_.dot(F_);
+    sunP.copy(Rt).multiplyScalar(ka).addScaledVector(Up, kb).addScaledVector(F_, kc);
+    if (sunP.distanceToSquared(sun.target.position) > 1e-4) sunMoved = true;
+    sun.target.position.copy(sunP); sun.position.copy(sunP).addScaledVector(F_, 1500); sun.target.updateMatrixWorld(); }
   // направления «вверх» и «вправо» экрана на карте
   const CAM_F = norm([-CAM_OFF.x, -CAM_OFF.z]), CAM_R = [-CAM_F[1], CAM_F[0]];
   // экранные координаты точки на высоте h
@@ -2704,7 +2710,7 @@ void main(){
     transport.visible = phase === 1 && matchT < DROP_T + 4;
     if (transport.visible) { const sp = add(shipS, shipD, SHIP_V * matchT); transport.position.set(sp[0], 250, sp[1]); transport.rotation.set(0, Math.atan2(shipD[0], shipD[1]), 0); }
     if (st.extra) st.extra(dt, now);
-    renderer.shadowMap.needsUpdate = !(PHONE3 || qLv > 0) || (frameNo++ & 1) === 0 || !sun.shadow.map; // тени через кадр на телефоне
+    renderer.shadowMap.needsUpdate = !(PHONE3 || qLv > 0) || (frameNo++ & 1) === 0 || !sun.shadow.map || sunMoved; sunMoved = false; // на телефоне через кадр, но пока камера едет — каждый кадр (иначе тень прыгает)
     renderer.render(scene, camera);
   }
   return { gunMesh, flameJet, pyre, weaponImage, ruin: () => ({ decals: ruinDecals, v: ruinV, fires: fireSpots, plumes: plumeSrc }), scene, camera, MAT, smashWall, flash: (p, h, s, c) => flashAt(at(p, h), s, c), puff: (p, h) => puffAt(at(p, h)), hitNear: (objs, p) => hitNear(objs, p), chars, frame, resize, jolt, launch, grenDraw, setQuality, quality: () => qLv, project, screenToGround, killObj, preview, renderer, CAM_F, CAM_R, bloodAt, altarBroken, breakGlass, reviveObj, boom, objState, debris: (p, h, n, col, sp, sz) => debrisAt(at(p, h), n, col, sp, sz) };
