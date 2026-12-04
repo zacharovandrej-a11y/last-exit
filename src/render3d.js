@@ -39,7 +39,7 @@ const G3 = (() => {
   if (!HD) glc.style.imageRendering = 'pixelated';
   const scene = new T.Scene(); scene.background = new T.Color(0x2a1a16);
   // ортогональная камера под постоянным углом (изометрия): карта не вращается, «вверх» на экране — всегда одно направление
-  const camera = new T.OrthographicCamera(-1, 1, 1, -1, -3000, 8000);
+  const camera = new T.OrthographicCamera(-1, 1, 1, -1, 200, 5600); /* камера в 2500 от игрока: глубина только сколько нужно — точнее на телефоне */
   const CAM_OFF = new T.Vector3(1, 1, 1).normalize().multiplyScalar(2500);
   const at = (p, h = 0) => new T.Vector3(p[0], h, p[1]);
   if (GROUNDED) scene.add(new T.HemisphereLight(0xe2d4bd, 0x656052, .85)); // закат: тёплое небо, бурая земля
@@ -121,7 +121,7 @@ vec4 wp_=modelMatrix*p_;vec3 wn_=normalize(mat3(modelMatrix)*normalize(nm_*norma
     for (let i = 0; i < 260; i++) { const x = r() * n, y = r() * n, s = 2 + r() * 1.6, sh = .7 + r() * .4; wrap(x, y, (X, Y) => { g.fillStyle = `rgba(${70 * sh | 0},${105 * sh | 0},${50 * sh | 0},.8)`; for (let k = 0; k < 3; k++) { const a = k * 2.09 + x; g.beginPath(); g.arc(X + Math.cos(a) * s, Y + Math.sin(a) * s, s * .8, 0, 7); g.fill(); } }); } // клевер
     const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; return t; })();
   const crateTex = typeof ART === 'object' && ART.crate ? loader.load(ART.crate) : null;
-  const gsize = HALF * 2 + 4000, gg = new T.PlaneGeometry(gsize, gsize, 1, 1); gg.rotateX(-Math.PI / 2);
+  const gsize = HALF * 2 + 4000, gg = new T.PlaneGeometry(gsize, gsize, 80, 80); /* мелкие клетки — точнее на телефоне */ gg.rotateX(-Math.PI / 2);
   const ground = new T.Mesh(gg, new T.ShaderMaterial({
     uniforms: Object.assign(T.UniformsUtils.clone(T.UniformsLib.lights), { grass: { value: grassTex }, hasGrass: { value: grassTex ? 1 : 0 }, bc: { value: BIOMES.map(b => new T.Vector2(b.c[0], b.c[1])) }, bcol: { value: BIOMES.map(b => new T.Color(b.n === 'snow' ? '#7a6a48' : b.n === 'desert' ? '#8e8a52' : b.col)) }, brad: { value: BIOMES.map(b => b.r) }, hallC: { value: new T.Vector2(1e6, 1e6) }, hallU: { value: new T.Vector2(1, 0) }, hallHalf: { value: new T.Vector2() }, orderC: { value: new T.Vector2(1e6, 1e6) } }, U),
     lights: true,

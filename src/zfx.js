@@ -5,8 +5,8 @@ const ZFX = (() => {
   const cvTex = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); return new T.CanvasTexture(c); };
   // ===== кровь в текстуре земли (вся карта) =====
   const BS = HALF * 2 + 200, RT = new T.WebGLRenderTarget(2048, 2048, { depthBuffer: false });
-  const bloodMat = new T.MeshBasicMaterial({ map: RT.texture, transparent: true, depthWrite: false, premultipliedAlpha: true, fog: false, polygonOffset: true, polygonOffsetFactor: -2 });
-  const bloodPlane = new T.Mesh(new T.PlaneGeometry(BS, BS), bloodMat); bloodPlane.rotation.x = -Math.PI / 2; bloodPlane.position.y = 1.9; bloodPlane.renderOrder = 1; scene.add(bloodPlane);
+  const bloodMat = new T.MeshBasicMaterial({ map: RT.texture, transparent: true, depthWrite: false, premultipliedAlpha: true, fog: false, polygonOffset: true, polygonOffsetFactor: -2, precision: 'highp' });
+  const bloodPlane = new T.Mesh(new T.PlaneGeometry(BS, BS, 84, 84), bloodMat); /* мелкие клетки: на телефоне текстура пятен не дрожит */ bloodPlane.rotation.x = -Math.PI / 2; bloodPlane.position.y = 1.9; bloodPlane.renderOrder = 1; scene.add(bloodPlane);
   const dScene = new T.Scene(), dCam = new T.OrthographicCamera(-BS / 2, BS / 2, BS / 2, -BS / 2, .1, 100); dCam.position.set(0, 50, 0); dCam.up.set(0, 0, -1); dCam.lookAt(0, 0, 0);
   const blob = k => cvTex(128, 128, x => { x.translate(64, 64); x.fillStyle = '#fff'; x.beginPath(); x.arc(0, 0, 26 + k * 5, 0, 7); x.fill(); const n = 7 + k * 3;
     for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, r = 24 + Math.random() * 36, s = 2 + Math.random() * 8; x.beginPath(); x.arc(Math.cos(a) * r, Math.sin(a) * r, s, 0, 7); x.fill(); }
