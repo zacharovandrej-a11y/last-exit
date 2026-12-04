@@ -817,11 +817,12 @@ void main(){
   };
   // материал с текстурой «по миру»: стены, пол, крыша любой длины без растяжения
   const texMats = {};
-  function texMat(name, scale) {
-    const k = name + scale; if (texMats[k]) return texMats[k];
+  function texMat(name, scale, off = 0) {
+    const k = name + scale + (off ? '|' + off : ''); if (texMats[k]) return texMats[k];
     const m = GROUNDED ? new T.MeshLambertMaterial({ color: 0xffffff, map: TX[name] }) : MAT({ color: 0xffffff, map: TX[name] });
     const facade = ['plaster', 'stucco', 'brick', 'ashlar', 'concrete', 'adobe'].includes(name);
     m.customProgramCacheKey = () => (facade ? 'facade' : 'surface') + '|' + scale;
+    if (off) { const rank = { 3: 1, 5: 2, 8: 3, 10: 4, 12: 5, 13: 6, 16: 7 }[off] || 1; m.polygonOffset = true; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = -rank; } // плоские слои улиц по порядку: на телефоне (грубая глубина) не мерцают
     m.onBeforeCompile = sh => {
       sh.uniforms.zc = U.zc; sh.uniforms.zrho = U.zrho;
       sh.vertexShader = 'varying vec3 vWP;varying vec3 vWN;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef USE_INSTANCING\nmat4 mw_=modelMatrix*instanceMatrix;\n#else\nmat4 mw_=modelMatrix;\n#endif\nvWP=(mw_*vec4(transformed,1.)).xyz;vWN=normalize(mat3(mw_)*objectNormal);');
@@ -860,7 +861,7 @@ void main(){
       g.restore(); g.strokeStyle = 'rgba(60,54,46,.8)'; g.lineWidth = 3; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.stroke(); g.strokeStyle = 'rgba(235,228,214,.7)'; g.lineWidth = 2; g.stroke(); }
     else { for (let i = 0; i < 10; i++) { const x = 14 + r() * (W - 28), y = 14 + r() * (H - 28), rr = 3 + r() * 3; g.fillStyle = 'rgba(220,214,200,.75)'; g.beginPath(); g.arc(x, y, rr * 2, 0, 6.283); g.fill(); g.fillStyle = 'rgba(70,62,54,.8)'; g.beginPath(); g.arc(x, y, rr * 1.3, 0, 6.283); g.fill(); g.fillStyle = 'rgba(8,6,5,.95)'; g.beginPath(); g.arc(x, y, rr * .7, 0, 6.283); g.fill(); } }
     const t = new T.CanvasTexture(cv); t.anisotropy = 4;
-    return decalMats[k] = new T.MeshLambertMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }); }
+    return decalMats[k] = new T.MeshLambertMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -8 }); }
   const bInst = {}, bParts = []; let insideB = -1; const deco = {}; const glassPlan = [], glassIdx = []; let glassMesh = null;
   // Вывеска: по умолчанию к камере, с facing — закреплена в плоскости фасада.
   function sign(bid, wp, y, w, h, lines, bg, fg, frame, facing = null) {
@@ -1324,7 +1325,7 @@ void main(){
     const plan = planStreets(objs), paths = []; streetPlan = plan;
     for (const walk of plan.walks) for (let i = 1; i < walk.points.length; i++) paths.push([walk.points[i - 1], walk.points[i]]);
     const layer = (segments, width, y, tx, color, caps = true) => {
-      const mesh = new T.InstancedMesh(streetPlane, texMat(tx, 48), segments.length);
+      const mesh = new T.InstancedMesh(streetPlane, texMat(tx, 48, Math.round(y * 100)), segments.length); // слой — свой сдвиг глубины: на телефоне не мерцает
       segments.forEach(([a, b], i) => { const d = sub(b, a), length = len(d);
         mesh.setMatrixAt(i, M((a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2, width, 1, length + (caps ? 0 : 2), Math.atan2(d[0], d[1])));
         mesh.setColorAt(i, new T.Color(color)); });
@@ -1332,7 +1333,7 @@ void main(){
       if (!caps) return;
       // круглые «шайбы» в узлах: стыки и повороты дорог гладкие, без торчащих углов прямоугольников
       const nodes = new Map(); for (const [a, b] of segments) for (const q of [a, b]) nodes.set(Math.round(q[0]) + ',' + Math.round(q[1]), q);
-      const cm = new T.InstancedMesh(roadCap, texMat(tx, 48), nodes.size); let i = 0;
+      const cm = new T.InstancedMesh(roadCap, texMat(tx, 48, Math.round(y * 100)), nodes.size); let i = 0;
       for (const q of nodes.values()) { cm.setMatrixAt(i, M(q[0], y, q[1], width, 1, width)); cm.setColorAt(i++, new T.Color(color)); }
       cm.receiveShadow = true; cm.frustumCulled = false; scene.add(cm); streetMeshes.push(cm);
     };
@@ -1357,7 +1358,7 @@ void main(){
     layer(ruts, 14, .1, 'dirt', 0x5e4c3a, false);
     layer(dashes, 3.2, .12, 'asphaltMark', 0xd8d2bf, false);
     layer(edges, 3.2, .12, 'asphaltMark', 0xd8d2bf, false);
-    layer(zebra, 11, .12, 'asphaltMark', 0xdedad0, false);
+    layer(zebra, 11, .13, 'asphaltMark', 0xdedad0, false);
     layer(paths, 28, .16, 'paving', 0xb1a995);
     buildStreetFurniture(objs, plan, paths);
     if (GROUNDED) buildGrassMask(objs, plan.segs, paths);
@@ -1648,6 +1649,25 @@ void main(){
     for (const m of shocks) { if (!m.visible) continue; const u = m.userData; u.t += dt; const k = u.t / .42; if (k >= 1) { m.visible = false; continue; } const R = u.r * (.3 + 1.6 * (1 - Math.pow(1 - k, 2.5))); m.scale.set(R, 1, R); m.material.opacity = .9 * (1 - k) * (1 - k); }
     for (let i = bglow.length - 1; i >= 0; i--) { bglow[i].t += dt; if (bglow[i].t > .9) bglow.splice(i, 1); } }
   // догорающие пятна: после взрыва и там, куда попал огнемёт
+  // ===== гранаты в полёте и на земле (с 04.12) =====
+  const GRM = new Map(), grMats = { olive: new T.MeshLambertMaterial({ color: 0x4f5a34 }), dark: new T.MeshLambertMaterial({ color: 0x2a2c2a }), metal: new T.MeshLambertMaterial({ color: 0x8a8c88 }),
+    glass: new T.MeshLambertMaterial({ color: 0x4a7a3a, transparent: true, opacity: .85 }), rag: new T.MeshLambertMaterial({ color: 0xd8cbb0 }), red: new T.MeshBasicMaterial({ color: 0xff2a1a }), yel: new T.MeshLambertMaterial({ color: 0xd8b020 }) };
+  function grMesh(k) { const g = new T.Group(), add = (geo, mat, x = 0, y = 0, z = 0, rx = 0) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; m.castShadow = true; g.add(m); return m; };
+    if (k === 0) { add(new T.SphereGeometry(3.4, 10, 8), grMats.olive).scale.set(1, 1.25, 1); add(new T.CylinderGeometry(1.2, 1.2, 2, 8), grMats.metal, 0, 4.6); add(new T.BoxGeometry(.8, 4, 1.4), grMats.metal, 1.6, 3.4); }
+    else if (k === 1) { add(new T.CylinderGeometry(2.2, 2.4, 7, 10), grMats.glass, 0, 0); add(new T.CylinderGeometry(.9, 1.6, 3, 8), grMats.glass, 0, 5); add(new T.ConeGeometry(1.2, 3.5, 6), grMats.rag, 0, 8);
+      const f = new T.Sprite(new T.SpriteMaterial({ map: flameTex, blending: T.AdditiveBlending, depthWrite: false })); f.position.set(0, 11, 0); f.scale.set(6, 9, 1); g.add(f); g.userData.fl = f; }
+    else if (k === 2) { add(new T.BoxGeometry(7, 4, 5), grMats.yel); add(new T.BoxGeometry(1.2, 6, 1.2), grMats.dark, 2.4, 4); g.userData.led = add(new T.SphereGeometry(1.1, 8, 6), grMats.red, -1.6, 2.4, 1.6); }
+    else { add(new T.CylinderGeometry(6.5, 7, 2, 14), grMats.dark); add(new T.CylinderGeometry(2.2, 2.2, 1.2, 10), grMats.metal, 0, 1.4); g.userData.led = add(new T.SphereGeometry(.8, 8, 6), grMats.red, 3.8, 1.4, 0); }
+    g.scale.setScalar(2); return g; } // крупнее настоящих — чтобы было видно сверху
+  function grenDraw(list, t) { const seen = new Set();
+    for (const g of list) { seen.add(g.id); let m = GRM.get(g.id); if (!m) { m = grMesh(g.k); scene.add(m); GRM.set(g.id, m); }
+      const s = Math.min(1, (t - g.t0) / g.f), p = [g.a[0] + (g.b[0] - g.a[0]) * s, g.a[1] + (g.b[1] - g.a[1]) * s], D = dist(g.a, g.b), H = 30 + D * .22;
+      m.position.set(p[0], s < 1 ? 16 + 4 * H * s * (1 - s) - 14 * s : (g.k === 3 ? 1 : 3.5), p[1]);
+      if (s < 1) m.rotation.set(t * 11, t * 6, 0); else m.rotation.set(0, g.id * 1.3, g.k === 0 ? 1.5 : 0);
+      if (s >= 1 && !g.landed) { g.landed = 1; if (g.k === 1) { m.visible = false; for (let i = 0; i < 7; i++) { const a = i / 7 * 6.283, r = i ? 28 + Math.random() * 30 : 0; pyre([p[0] + Math.cos(a) * r, p[1] + Math.sin(a) * r], 1 + Math.random() * .4, 6.2, 22); } flashAt(at(p, 10), 60, 0xffa040); puffAt(at(p, 4)); } else puffAt(at(p, 2)); }
+      if (m.userData.fl) m.userData.fl.scale.set(5 + Math.random() * 2, 8 + Math.random() * 3, 1);
+      if (m.userData.led) m.userData.led.visible = g.k === 2 ? s >= 1 && Math.floor(t * (5 + (t - g.t0) * 1.5)) % 2 === 0 : s >= 1 && (t - g.t0 - g.f > .8 ? Math.floor(t * 1.5) % 2 === 0 : true); }
+    for (const [id, m] of GRM) if (!seen.has(id)) { scene.remove(m); GRM.delete(id); } }
   const pyres = []; function pyre(p, s, life, r = 12) { if (pyres.length > 14) pyres.shift(); pyres.push({ p: [p[0], p[1]], s, life, r, t: 0 }); }
   function flameJet(from, d, end) { // струя огнемёта: языки летят вдоль ствола, растут и краснеют
     const moving = d[0] || d[1], n = moving ? 4 : 1;
@@ -2653,6 +2673,7 @@ void main(){
     syncLoot(loot, now);
     // трассеры
     drawBullets(tracers || [], st.trails || []);
+    if (st.gren) grenDraw(st.gren, st.now / 1000);
     if (st.shots) for (const [id, big, w] of st.shots) { const c = chars[id]; if (!c || !c.visible) continue; const u = c.userData, tip = u.gunNode.localToWorld(new T.Vector3(0, 0, u.muz)), F = typeof gunFx === 'function' && w !== undefined ? gunFx(w) : null;
       if (!F) { flashAt(tip, (22 + Math.random() * 14) * big); u.kick = 1; if (big > 0) shellAt(u.gunNode.localToWorld(new T.Vector3(0, 2, 2)), new T.Vector3(1, 0, 0).applyQuaternion(c.quaternion)); continue; }
       // по характеру ствола: размер и цвет вспышки, свет вокруг, дымок, гильза своего вида, сила отдачи
@@ -2686,5 +2707,5 @@ void main(){
     renderer.shadowMap.needsUpdate = !(PHONE3 || qLv > 0) || (frameNo++ & 1) === 0 || !sun.shadow.map; // тени через кадр на телефоне
     renderer.render(scene, camera);
   }
-  return { gunMesh, flameJet, pyre, weaponImage, ruin: () => ({ decals: ruinDecals, v: ruinV, fires: fireSpots, plumes: plumeSrc }), scene, camera, MAT, smashWall, flash: (p, h, s, c) => flashAt(at(p, h), s, c), puff: (p, h) => puffAt(at(p, h)), hitNear: (objs, p) => hitNear(objs, p), chars, frame, resize, jolt, launch, setQuality, quality: () => qLv, project, screenToGround, killObj, preview, renderer, CAM_F, CAM_R, bloodAt, altarBroken, breakGlass, reviveObj, boom, objState, debris: (p, h, n, col, sp, sz) => debrisAt(at(p, h), n, col, sp, sz) };
+  return { gunMesh, flameJet, pyre, weaponImage, ruin: () => ({ decals: ruinDecals, v: ruinV, fires: fireSpots, plumes: plumeSrc }), scene, camera, MAT, smashWall, flash: (p, h, s, c) => flashAt(at(p, h), s, c), puff: (p, h) => puffAt(at(p, h)), hitNear: (objs, p) => hitNear(objs, p), chars, frame, resize, jolt, launch, grenDraw, setQuality, quality: () => qLv, project, screenToGround, killObj, preview, renderer, CAM_F, CAM_R, bloodAt, altarBroken, breakGlass, reviveObj, boom, objState, debris: (p, h, n, col, sp, sz) => debrisAt(at(p, h), n, col, sp, sz) };
 })();

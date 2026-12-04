@@ -118,6 +118,9 @@ function onMsg(m) {
   else if (m.t === 'cr') { const o = objs[m.id]; if (o) { o.dead = true; if (!(m.boom && G3.launch(m.id, objs, null))) G3.killObj(m.id); if (!m.boom) { sfx('crate', vol(o.p)); G3.debris(o.p, 14, 12, 0x8a6a40, 110, 3.2); } } }
   else if (m.t === 'rv') { const o = objs[m.id]; if (o) { o.dead = false; G3.reviveObj(m.id); } }
   else if (m.t === 'ob') G3.objState(m.id, m.s, objs);
+  else if (m.t === 'gi') { myGr = m.g; if (!(myGr[grK] > 0)) cycleG(); }
+  else if (m.t === 'gr') { grFly.set(m.id, { id: m.id, k: m.k, a: m.a, b: m.b, f: m.f, t0: now / 1000, by: m.by }); if (m.by === myId || vol(m.a) > .05) grSnd('throw', m.by === myId ? 1 : vol(m.a)); }
+  else if (m.t === 'gx') grFly.delete(m.id);
   else if (m.t === 'boom') { ZFX.boom(m.p, m.r); G3.jolt(objs, m.p, m.r); sfx('boom', vol(m.p)); shake = Math.max(shake, 7 * vol(m.p) * (m.r > 200 ? 2 : 1)); }
   else if (m.t === 'gl') { const o = objs[m.id]; if (o && !o.broken) { o.broken = true; G3.breakGlass(m.id, objs); sfx('glass', vol(o.p) * .8); } }
   else if (m.t === 'wb') { const o = objs[m.id]; if (o) { o.dead = true; G3.smashWall(m.id, objs); sfx('boom', vol(o.p) * .6); } } // громила проломил
@@ -190,9 +193,10 @@ function updateWeaponStrip(visible) {
     }
   }
 }
-addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'KeyR') relStart(); if (e.code === 'KeyQ') cycleW(-1); if (e.code === 'KeyE') cycleW(1); if (/^Digit[1-9]$/.test(e.code)) { const i = +e.code.slice(5) - 1; if (unl.includes(i)) myW = i; } if (perkOpts && /^Key[ZXC]$/.test(e.code)) pickPerk('ZXC'.indexOf(e.code[3])); });
+addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'KeyR') relStart(); if (e.code === 'KeyG' && !e.repeat) throwG(); if (e.code === 'KeyT' && !e.repeat) cycleG(); if (e.code === 'KeyQ') cycleW(-1); if (e.code === 'KeyE') cycleW(1); if (/^Digit[1-9]$/.test(e.code)) { const i = +e.code.slice(5) - 1; if (unl.includes(i)) myW = i; } if (perkOpts && /^Key[ZXC]$/.test(e.code)) pickPerk('ZXC'.indexOf(e.code[3])); });
 addEventListener('keyup', e => { keys[e.code] = false; });
 const cv = $('c'), ctx = cv.getContext('2d');
+cv.addEventListener('contextmenu', e => { e.preventDefault(); throwG(); });
 cv.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.has = true; });
 cv.addEventListener('mousedown', e => { if (uiTap(e.clientX, e.clientY)) return; mouse.down = true; });
 addEventListener('mouseup', () => { mouse.down = false; });
@@ -206,6 +210,26 @@ const scr2map = v => add(mul(CAM_R, v[0]), CAM_F, v[1]);
 function cycleW(d) { if (!unl.length) return; const i = unl.indexOf(myW); myW = unl[(i + d + unl.length) % unl.length]; }
 function pickPerk(i) { if (!perkOpts) return; send({ t: 'perk', i }); perkOpts = null; sfx('pick'); }
 let btns = [];
+// ===== гранаты (с 04.12): G — бросить в курсор, T — сменить вид; на телефоне — кнопка над правым стиком (бросок по прицелу) =====
+let myGr = [...ZG_START], grK = 0; const grFly = new Map();
+function cycleG() { for (let i = 1; i <= ZG.length; i++) { const k = (grK + i) % ZG.length; if (myGr[k] > 0) { grK = k; return; } } }
+function throwG() { if (!(myGr[grK] > 0)) cycleG(); if (!(myGr[grK] > 0) || meSt !== 0) return;
+  let to = !touchUI && mouse.has ? G3.screenToGround(mouse.x, mouse.y, 0) : null; if (!to) to = add(meP, meAim, 300); else if (dist(to, meP) > ZG_RANGE) to = add(meP, norm(sub(to, meP)), ZG_RANGE);
+  send({ t: 'gr', k: grK, x: Math.round(to[0]), y: Math.round(to[1]) }); }
+function grSnd(k, v) { if (!A || v < .03) return; const t0 = A.currentTime, o = A.createOscillator(), g = A.createGain(); o.connect(g); g.connect(A.destination);
+  if (k === 'throw') { o.type = 'sine'; o.frequency.setValueAtTime(220, t0); o.frequency.exponentialRampToValueAtTime(90, t0 + .25); g.gain.setValueAtTime(.12 * v, t0); g.gain.exponentialRampToValueAtTime(.0001, t0 + .25); o.start(t0); o.stop(t0 + .27); }
+  else if (k === 'beep') { o.type = 'square'; o.frequency.value = 1900; g.gain.setValueAtTime(.08 * v, t0); g.gain.exponentialRampToValueAtTime(.0001, t0 + .07); o.start(t0); o.stop(t0 + .08); }
+  else if (k === 'glass') { o.type = 'triangle'; o.frequency.setValueAtTime(2600, t0); o.frequency.exponentialRampToValueAtTime(900, t0 + .2); g.gain.setValueAtTime(.18 * v, t0); g.gain.exponentialRampToValueAtTime(.0001, t0 + .22); o.start(t0); o.stop(t0 + .24); sfx('glass', v); }
+  else { o.type = 'square'; o.frequency.value = 600; g.gain.setValueAtTime(.06 * v, t0); g.gain.exponentialRampToValueAtTime(.0001, t0 + .04); o.start(t0); o.stop(t0 + .05); } }
+function grTick(t) { for (const g of grFly.values()) { const land = g.t0 + g.f; if (t < land) continue; const v = vol(g.b);
+    if (!g.snd) { g.snd = 1; if (g.k === 1) grSnd('glass', v); else grSnd('click', v); }
+    if (g.k === 2 && t >= (g.nb || 0)) { const age = t - land; g.nb = t + Math.max(.09, .5 - age * .09); grSnd('beep', v); } } } // пищалка пищит всё чаще
+function drawGrBtn(W_, H_) { const n = myGr[grK] || 0, tot = myGr.reduce((a, b) => a + b, 0), G = ZG[grK];
+  if (touchUI) { const r = 30, x = W_ - 92, y = H_ - 250, b = { x: x - r, y: y - r, w: r * 2, h: r * 2, f: throwG }, c = { x: x + r - 4, y: y - r - 22, w: 40, h: 34, f: cycleG }; btns.push(b, c);
+    ctx.save(); ctx.globalAlpha = tot ? .9 : .35; ctx.fillStyle = 'rgba(30,24,20,.75)'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.strokeStyle = '#ffa94d'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.textAlign = 'center'; ctx.font = '26px system-ui'; ctx.fillText(G.i, x, y + 9); ctx.font = '800 14px system-ui'; ctx.fillStyle = '#fff'; ctx.fillText(n, x + r - 6, y + r - 4);
+    ctx.fillStyle = 'rgba(30,24,20,.75)'; ctx.fillRect(c.x, c.y, c.w, c.h); ctx.fillStyle = '#ffd8a8'; ctx.font = '700 16px system-ui'; ctx.fillText('⇄', c.x + 20, c.y + 23); ctx.restore(); }
+  else { ctx.save(); ctx.textAlign = 'right'; ctx.font = '700 15px system-ui'; ctx.fillStyle = tot ? '#ffd8a8' : 'rgba(255,216,168,.4)'; ctx.fillText(`${G.i} ${G.n} ×${n}   [G] бросить  [T] сменить`, W_ - 16, H_ - 64); ctx.restore(); } }
 function uiTap(x, y) { if (overInfo) return false; for (const b of btns) if (x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h) { b.f(); return true; } return false; }
 const magOf = w => Math.round(ZW[w].mag * (1 + (pk.mag || 0) * .3));
 function relStart() { if (relT > 0 || ammo[myW] >= magOf(myW)) return; relT = ZW[myW].rel / (1 + (pk.rel || 0) * .25); sfx('rel'); }
@@ -229,9 +253,9 @@ function impactAt(e, type, d, mine) { const k = IMPACT[type] || (type ? 'stone' 
 function gunTick(f, d, g) { const t0 = A.currentTime, o = A.createOscillator(), gn = A.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(f, t0); o.frequency.exponentialRampToValueAtTime(f * .6, t0 + d); o.connect(gn); gn.connect(A.destination); gn.gain.setValueAtTime(g, t0); gn.gain.exponentialRampToValueAtTime(.0001, t0 + d); o.start(t0); o.stop(t0 + d + .02); }
 const pops = []; let killChain = 0, killT = -9, chainPop = null;
 function popDmg(z, dmg) { const now = performance.now() / 1000, last = pops.find(q => q.zid === z.id && now - q.t0 < .12 && !q.kill); // дробь в одного врага — одна цифра
-  if (last) { last.v += dmg; last.t = 0; return; } pops.push({ zid: z.id, p: [...z.p], h: 40 * ZT[z.ty].sc, v: dmg, t: 0, t0: now, dx: (Math.random() - .5) * 20 }); if (pops.length > 40) pops.shift(); }
+  return; /* цифры урона убраны по просьбе Андрея (04.12) — и так видно по полоске жизни */ if (last) { last.v += dmg; last.t = 0; return; } pops.push({ zid: z.id, p: [...z.p], h: 40 * ZT[z.ty].sc, v: dmg, t: 0, t0: now, dx: (Math.random() - .5) * 20 }); if (pops.length > 40) pops.shift(); }
 function killPop(p, ty) { const now = performance.now() / 1000; killChain = now - killT < 1.1 ? killChain + 1 : 1; killT = now;
-  pops.push({ p: [...p], h: 50 * ZT[ty].sc, v: 0, kill: 1, t: 0, t0: now, dx: 0 });
+  /* ✖ над убитым убран (04.12) */
   if (killChain >= 2) chainPop = { n: killChain, t: 0 };
   if (A) { gunTick(180, .12, .25); gunTick(900, .05, .12); } }
 const CHAIN = ['', '', 'ДУПЛЕТ!', 'ТРОЙНОЕ!', 'ЧЕТВЕРНОЕ!', 'МЯСОРУБКА!'];
@@ -443,7 +467,7 @@ function loop(now) {
   hurtFlash = Math.max(0, hurtFlash - dt * 2.5);
     shake = Math.max(0, shake - dt * (8 + shake * 2)); if (Math.random() < .6) shakeV = [(Math.random() - .5) * 2, (Math.random() - .5) * 2];
   const camP = playing || inRoom ? add(meP, shakeV, shake) : [ZSPAWN[0] + Math.sin(now / 9000) * 300, ZSPAWN[1] + Math.cos(now / 9000) * 300];
-  G3.frame({ now, dt, objs, zone: NOZONE, plan: null, matchT: 0, phase: 0, loot, list, tracers, trails, shots: frameShots, benders: list.map(e => [e.p[0], e.p[1], 24]).concat(zl.filter(z => Math.abs(z.p[0] - meP[0]) < 500 && Math.abs(z.p[1] - meP[1]) < 500).slice(0, 8).map(z => [z.p[0], z.p[1], 18 + 8 * ZT[z.ty].sc])), shipS: [0, 0], shipD: [1, 0], camP, inB: playing ? bldAt(objs.blds, meP) : -1, me: playing && meSt !== 2 ? meP : null, zoom, extra: (d, n) => ZFX.update(d, n, zl) });
+  G3.frame({ now, dt, objs, zone: NOZONE, plan: null, matchT: 0, phase: 0, loot, list, tracers, trails, shots: frameShots, gren: [...grFly.values()], benders: list.map(e => [e.p[0], e.p[1], 24]).concat(zl.filter(z => Math.abs(z.p[0] - meP[0]) < 500 && Math.abs(z.p[1] - meP[1]) < 500).slice(0, 8).map(z => [z.p[0], z.p[1], 18 + 8 * ZT[z.ty].sc])), shipS: [0, 0], shipD: [1, 0], camP, inB: playing ? bldAt(objs.blds, meP) : -1, me: playing && meSt !== 2 ? meP : null, zoom, extra: (d, n) => ZFX.update(d, n, zl) });
   frameShots = [];
   hud(now, dt, cur, meS, plist, zl);
 }
@@ -458,7 +482,7 @@ function hud(now, dt, cur, meS, plist, zl) {
   updateWeaponStrip(!!(pl_ && meS && meS.st < 2 && !overInfo && unl.length > 1));
   if (!pl_) return;
   if (hurtFlash > 0) { const g = ctx.createRadialGradient(W_ / 2, H_ / 2, Math.min(W_, H_) * .3, W_ / 2, H_ / 2, Math.max(W_, H_) * .7); g.addColorStop(0, 'rgba(160,0,0,0)'); g.addColorStop(1, 'rgba(160,0,0,' + hurtFlash * .6 + ')'); ctx.fillStyle = g; ctx.fillRect(0, 0, W_, H_); }
-  drawPops(dt);
+  drawPops(dt); if (meS && meS.st < 2) drawGrBtn(W_, H_); grTick(now / 1000);
   if (meS && meS.st === 0 && gunFx(myW).las) { // лазерный прицел у точных стволов: до первой стены или машины
     const from = add(meP, meAim, 14); let end = Math.min(ZW[myW].range, 900);
     for (const o of rayObjs(objs, from, meAim, end)) { if (o.dead || o.nc || (OT[o.type] && OT[o.type].pass) || (o.type === 'bw' && o.win)) continue; const t = rayObj(from, meAim, o); if (t >= 0 && t < end) end = t; }

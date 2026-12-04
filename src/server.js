@@ -68,7 +68,7 @@ export class World {
     this.st = 'wait'; this.phase = 0; this.wave = 0; this.cyc = 0; this.toSpawn = 0; this.spAcc = 0; this.spRate = 1; this.timerT = 0; this.kills = 0;
     // место старта — на улице у рынка
     this.spawnC = ZSPAWN; for (let r = 0, done = false; r < 600 && !done; r += 20) for (let k = 0; k < 16 && !done; k++) { const q = add(ZSPAWN, [Math.cos(k / 16 * 6.283) * r, Math.sin(k / 16 * 6.283) * r]); if (bldAt(this.objs.blds, q) < 0 && nearObjs(this.objs, q, 60).every(o => o.nc || !objPush(o, q, 50))) { this.spawnC = q; done = true; } }
-    this.frzT = 0; this.zs = new Map(); this.zid = 1; this.items = new Map(); this.iid = 1; this.shots = []; this.later = []; this.repT = 0;
+    this.frzT = 0; this.grens = []; this.gid = 1; this.zs = new Map(); this.zid = 1; this.items = new Map(); this.iid = 1; this.shots = []; this.later = []; this.repT = 0;
   }
   async fetch(req) {
     const url = new URL(req.url); this.code = this.code || cleanCode(url.searchParams.get('r'));
@@ -95,7 +95,7 @@ export class World {
   spawnAt(i) { const a = i * 1.57 + .8; return collide(this.objs, add(this.spawnC, [Math.cos(a) * 30, Math.sin(a) * 30])); }
   join(c) {
     let id = 0; while (this.players.some(p => p.id === id)) id++;
-    const p = { c, id, name: c.name, skin: c.skin, p: this.spawnAt(id), rageT: 0, spdT: 0, ammoT: 0, aim: [1, 0], hp: 100, maxHp: 100, st: 0, downT: 0, revT: 0, inv: this.t + 3, w: 0, fire: 0, lvl: 1, xp: 0, pend: 0, opts: null, pk: {}, wl: ZW.map(() => 1), kills: 0, regA: 0, lastT: 0, bi: -1 };
+    const p = { c, id, name: c.name, skin: c.skin, p: this.spawnAt(id), rageT: 0, spdT: 0, ammoT: 0, gr: [...ZG_START], grT: 0, aim: [1, 0], hp: 100, maxHp: 100, st: 0, downT: 0, revT: 0, inv: this.t + 3, w: 0, fire: 0, lvl: 1, xp: 0, pend: 0, opts: null, pk: {}, wl: ZW.map(() => 1), kills: 0, regA: 0, lastT: 0, bi: -1 };
     c.p = p; this.players.push(p); this.players.sort((a, b) => a.id - b.id);
     if (this.st === 'play') { // вход посреди боя: рядом с командой, уровень почти как у команды, всё открытое оружие
       const mates = this.players.filter(q => q !== p && q.st === 0), m = mates[Math.floor(this.rnd() * mates.length)];
@@ -104,6 +104,7 @@ export class World {
       p.lvl = Math.max(1, Math.round(avg) - 1); p.pend = p.lvl - 1; p.w = zUnlocked(this.wave).slice(-1)[0] || 0;
       if (this.phase === 1) this.toSpawn += Math.round(zWaveCount(this.wave, 1, this.cyc) * .5);
     }
+    this.send(c, { t: 'gi', g: p.gr });
     this.send(c, { t: 'room', sp: p.p, code: this.code, you: p.id, st: this.st, wave: this.wave, unl: zUnlocked(Math.max(1, this.wave)),
       dead: this.objs.filter(o => o.dead).map(o => o.id), gl: this.objs.filter(o => o.broken).map(o => o.id), ob: this.objs.filter(o => o.smoke || o.burnt).map(o => [o.id, o.burnt ? 2 : 1]),
       it: [...this.items.values()].map(it => [it.id, Math.round(it.p[0]), Math.round(it.p[1]), it.k]), frz: Math.max(0, this.frzT - this.t) });
@@ -121,14 +122,17 @@ export class World {
     const p = c.p; if (!p) return;
     if (m.t === 'start') { if (this.st === 'wait') this.startGame(); return; }
     if (m.t === 'perk') { this.pickPerk(p, m.i | 0); return; }
+    if (m.t === 'gr') { this.throwG(p, m.k | 0, [+m.x || 0, +m.y || 0]); return; }
     if (m.t === 'in') this.input(p, m);
   }
   startGame() {
     this.st = 'play'; this.phase = 0; this.wave = 0; this.cyc = 0; this.kills = 0; this.frzT = 0; this.zs.clear(); this.items.clear(); this.timerT = this.t + 4;
-    this.players.forEach((p, i) => { Object.assign(p, { p: this.spawnAt(p.id), hp: 100, maxHp: 100, st: 0, downT: 0, revT: 0, inv: this.t + 3, w: 0, lvl: 1, xp: 0, pend: 0, opts: null, pk: {}, wl: ZW.map(() => 1), kills: 0, rageT: 0, spdT: 0, ammoT: 0 }); this.send(p.c, { t: 'pk', pk: p.pk, wl: p.wl, maxHp: p.maxHp }); this.send(p.c, { t: 'start', sp: p.p }); }); this.roster(); this.report();
+    this.grens = [];
+    this.players.forEach((p, i) => { Object.assign(p, { gr: [...ZG_START], grT: 0, p: this.spawnAt(p.id), hp: 100, maxHp: 100, st: 0, downT: 0, revT: 0, inv: this.t + 3, w: 0, lvl: 1, xp: 0, pend: 0, opts: null, pk: {}, wl: ZW.map(() => 1), kills: 0, rageT: 0, spdT: 0, ammoT: 0 }); this.send(p.c, { t: 'pk', pk: p.pk, wl: p.wl, maxHp: p.maxHp }); this.send(p.c, { t: 'start', sp: p.p }); }); this.roster(); this.report();
   }
   // ===== волны =====
   startWave() {
+    if (this.wave === 0) for (const p of this.players) this.send(p.c, { t: 'gi', g: p.gr });
     this.wave++;
     if (this.wave > ZWAVES) { this.wave = 1; this.cyc++; this.sendAll({ t: 'msg', s: '🔁 Круг ' + (this.cyc + 1) + '! Налётчики сильнее, оружие остаётся' }); }
     const n = this.players.length; this.phase = 1;
@@ -229,6 +233,26 @@ export class World {
     for (const z of this.zs.values()) { const d = dist(z.p, c); if (d < R + z.r) { const k = 1 - Math.min(1, d / R); this.damageRaider(z, dmg * (.3 + k * k)); z.lastDir = norm(sub(z.p, c)); if (z.hp <= 0) this.killZ(z, by, 5); } }
     for (const o of nearObjs(this.objs, c, R)) { if (o.dead || !(o.hp > 0) || dist(o.p, c) > R * .8) continue; if (o.type === 'barrel' || o.type === 'crate') { o.hp = 0; this.later.push([this.t + .15 + this.rnd() * .2, o, by]); } else if ((o.type === 'car' || o.type === 'truck' || o.type === 'bus') && !o.burnt) { o.hp -= dmg * .8; this.later.push([this.t + .3, o, by]); } }
   }
+  // ===== гранаты =====
+  throwG(p, k, to) {
+    const t = this.t, G = ZG[k]; if (!G || this.st !== 'play' || p.st !== 0 || !(p.gr[k] > 0) || t < p.grT) return;
+    let d = dist(p.p, to); if (!(d > 1)) return; const dir = norm(sub(to, p.p)); d = Math.min(d, ZG_RANGE); let q = add(p.p, dir, d);
+    while (d > 30 && bldAt(this.objs.blds, q) >= 0) { d -= 20; q = add(p.p, dir, d); } q = clampMap(q); // в дом не залетает — падает у стены
+    p.gr[k]--; p.grT = t + .7; const f = .35 + d / 900, g = { id: this.gid++, k, by: p, p: q, tl: t + f, st: 0, nx: 0, tgt: { id: 1000 + (this.gid % 3000), p: q, bi: -1 } };
+    if (k === 3 && this.grens.filter(x => x.k === 3 && x.by === p).length >= 4) { const old = this.grens.find(x => x.k === 3 && x.by === p); this.grens = this.grens.filter(x => x !== old); this.sendAll({ t: 'gx', id: old.id }); } // не больше 4 мин
+    this.grens.push(g); this.sendAll({ t: 'gr', id: g.id, k, by: p.id, a: [Math.round(p.p[0]), Math.round(p.p[1])], b: [Math.round(q[0]), Math.round(q[1])], f: +f.toFixed(2) }); this.send(p.c, { t: 'gi', g: p.gr });
+  }
+  stepG(t) {
+    for (const g of [...this.grens]) { const G = ZG[g.k]; if (t < g.tl) continue;
+      if (!g.st) { g.st = 1; g.te = g.tl + (g.k === 0 ? G.fuse : G.T); if (g.k === 2) this.noise(g.p, 900, null); }
+      let boom = false, end = t >= g.te;
+      if (g.k === 0) boom = end;
+      else if (g.k === 1) { if (t >= g.nx) { g.nx = t + .4; for (const z of this.zs.values()) if (dist(z.p, g.p) < G.r + z.r) { this.damageRaider(z, G.dmg); z.burn = Math.max(z.burn || 0, 2.5); z.burnBy = g.by; z.awT = Math.max(z.awT, t + 8); if (z.hp <= 0) this.killZ(z, g.by, 3); } } }
+      else if (g.k === 2) { boom = end; if (t >= g.nx) { g.nx = t + .5; for (const z of this.zs.values()) if (dist(z.p, g.p) < G.lure && z.bi < 0 && !ZT[z.ty].boss) { z.lure = g.tgt; z.lureT = t + .8; z.awT = Math.max(z.awT, t + 10); } } }
+      else if (g.k === 3) { if (t > g.tl + G.arm) for (const z of this.zs.values()) if (dist(z.p, g.p) < 34 + z.r) { boom = true; break; } }
+      if (boom) { this.grens = this.grens.filter(x => x !== g); this.sendAll({ t: 'gx', id: g.id }); this.explode(g.p, g.by, G.r, G.dmg); }
+      else if (end) { this.grens = this.grens.filter(x => x !== g); this.sendAll({ t: 'gx', id: g.id }); } }
+  }
   hurt(p, dmg) {
     if (p.st === 0) { p.hp -= dmg; if (p.hp <= 0) { p.hp = 0; p.st = 1; p.downT = ZDOWN; p.revT = 0; this.msg('🆘 ' + p.name + ' упал! Ползи к напарнику', '#ff6b6b'); } }
     else if (p.st === 1) p.downT -= dmg * .12;
@@ -243,6 +267,7 @@ export class World {
     else if (it.k === 4) { this.frzT = t + T; }
     else if (it.k === 5) p.inv = Math.max(p.inv, t + T);
     else if (it.k === 6) p.ammoT = t + T;
+    else if (it.k === 7) { for (let n = 0; n < 2; n++) { const k = Math.floor(this.rnd() * ZG.length); p.gr[k] = Math.min(ZG_MAX, p.gr[k] + 1); } this.send(p.c, { t: 'gi', g: p.gr }); }
     this.sendAll({ t: 'itx', id: it.id, by: p.id, k: it.k, T, x: Math.round(it.p[0]), y: Math.round(it.p[1]) });
   }
   gameOver() {
@@ -296,6 +321,46 @@ export class World {
     for (let ix = -1; ix <= 1; ix++) for (let iy = -1; iy <= 1; iy++) { const a = G.get((gx + ix + 100) * 1000 + gy + iy + 100); if (a) for (const o of a) { if (o === z) continue; const dd = dist(o.p, z.p), m = o.r + z.r;
       if (o.awT > t + 3 && z.awT < t && dd < 110) { z.awT = o.awT - 3; z.tg = o.tg; z.idle = 0; }
       if (dd < m && dd > .01) { const push = (m - dd) * ZT[o.ty].sc / (ZT[z.ty].sc + ZT[o.ty].sc); z.p = add(z.p, norm(sub(z.p, o.p)), Math.min(push, 5)); } } }
+  }
+  // ===== поиск пути (с 04.12): сетка 20×20 по всей карте, препятствия раздуты на радиус врага; для каждого игрока — карта расстояний (BFS),
+  // враг идёт под горку. Классы: 0 — обычные, 1 — прыгуны (заборы не мешают), 2 — ползуны (пролезают под машинами).
+  navMask() {
+    const N = NAVN, M = [new Uint8Array(N * N), new Uint8Array(N * N), new Uint8Array(N * N)], R = 17;
+    for (let i = 0; i < N; i++) for (const c of [i, (N - 1) * N + i, i * N, i * N + N - 1]) M[0][c] = M[1][c] = M[2][c] = 1; // край карты
+    for (const o of this.objs) { if (o.dead || o.nc || !o.p) continue; const lim = o.rad + R, x0 = Math.max(0, Math.floor((o.p[0] - lim + HALF) / NAVC)), x1 = Math.min(N - 1, Math.floor((o.p[0] + lim + HALF) / NAVC)), y0 = Math.max(0, Math.floor((o.p[1] - lim + HALF) / NAVC)), y1 = Math.min(N - 1, Math.floor((o.p[1] + lim + HALF) / NAVC));
+      const fence = o.type === 'fence' || o.type === 'ifence' || o.type === 'sandbag', car = o.type === 'car' || o.type === 'truck' || o.type === 'bus';
+      for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) { if (!objPush(o, [x * NAVC - HALF + NAVC / 2, y * NAVC - HALF + NAVC / 2], R)) continue; const c = y * N + x; M[0][c] = 1; if (!fence) M[1][c] = 1; if (!car) M[2][c] = 1; } }
+    return M;
+  }
+  navField(T, cls) {
+    const t = this.t || 0, nav = this.nav || (this.nav = { mt: -9, M: null, F: new Map() });
+    if (t - nav.mt > 3) { nav.M = this.navMask(); nav.mt = t; nav.F.clear(); } // машины горят, стены ломают — раз в 3 с пересобираем
+    const key = T.id * 4 + cls, f = nav.F.get(key); if (f && t - f.t < .5) return f.d;
+    const N = NAVN, m = nav.M[cls], d = f ? f.d : new Uint16Array(N * N), Q = f ? f.q : new Int32Array(N * N); d.fill(65535);
+    const sx = Math.floor((T.p[0] + HALF) / NAVC), sy = Math.floor((T.p[1] + HALF) / NAVC); if (sx < 0 || sy < 0 || sx >= N || sy >= N) return null;
+    let h = 0, e = 0; for (let ix = -1; ix <= 1; ix++) for (let iy = -1; iy <= 1; iy++) { const c = (sy + iy) * N + sx + ix; if (c >= 0 && c < N * N && d[c] === 65535) { d[c] = 0; Q[e++] = c; } } // игрок может стоять вплотную к препятствию
+    while (h < e) { const c = Q[h++], v = d[c] + 1, x = c % N; if (v > 600) break;
+      if (x > 0 && !m[c - 1] && d[c - 1] > v) { d[c - 1] = v; Q[e++] = c - 1; } if (x < N - 1 && !m[c + 1] && d[c + 1] > v) { d[c + 1] = v; Q[e++] = c + 1; }
+      if (c >= N && !m[c - N] && d[c - N] > v) { d[c - N] = v; Q[e++] = c - N; } if (c < N * N - N && !m[c + N] && d[c + N] > v) { d[c + N] = v; Q[e++] = c + N; } }
+    nav.F.set(key, { t, d, q: Q }); return d;
+  }
+  navClear(cls, a, b) { const M = this.nav && this.nav.M; if (!M) return false; const m = M[cls], dd = dist(a, b), n = Math.ceil(dd / 8);
+    for (let i = 1; i < n; i++) { const q = lerp(a, b, i / n), x = Math.floor((q[0] + HALF) / NAVC), y = Math.floor((q[1] + HALF) / NAVC); if (x < 0 || y < 0 || x >= NAVN || y >= NAVN || m[y * NAVN + x]) return false; } return true; }
+  flowGoal(z, T, d) {
+    const cls = ZT[z.ty].low ? 2 : (z.ab & 1) ? 1 : 0, F = this.navField(T, cls); if (!F) return this.around(z.p, T.p);
+    if (d < 260 && this.navClear(cls, z.p, T.p)) return T.p; // видно напрямую — прямо
+    const N = NAVN; let x = Math.floor((z.p[0] + HALF) / NAVC), y = Math.floor((z.p[1] + HALF) / NAVC), c = y * N + x;
+    if (x < 1 || y < 1 || x >= N - 1 || y >= N - 1) return T.p;
+    const at = q => [(q % N) * NAVC - HALF + NAVC / 2, Math.floor(q / N) * NAVC - HALF + NAVC / 2];
+    if (F[c] === 65535) { // стоит вплотную к препятствию (клетка занята) — к ближайшей свободной клетке вокруг
+      let bq = -1, bv = 65535; for (let r = 1; r <= 3 && bq < 0; r++) for (let ix = -r; ix <= r; ix++) for (let iy = -r; iy <= r; iy++) { const q = (y + iy) * N + x + ix; if (q >= 0 && q < N * N && F[q] < bv) { bv = F[q]; bq = q; } }
+      return bq < 0 ? this.around(z.p, T.p) : at(bq); }
+    let best = F[c], cur = c, pick = c;
+    for (let step = 0; step < 5; step++) { const cx = cur % N; let nb = cur; // до 5 шагов вниз по склону; срезаем, только если путь до точки свободен
+      for (const o of [-1, 1, -N, N, -N - 1, -N + 1, N - 1, N + 1]) { const q = cur + o, qx = q % N; if (q < 0 || q >= N * N || Math.abs(qx - cx) > 1) continue; const v = F[q] + (o === 1 || o === -1 || o === N || o === -N ? 0 : .4); if (v < best) { best = v; nb = q; } }
+      if (nb === cur) break; cur = nb; if (step === 0 || this.navClear(cls, z.p, at(cur))) pick = cur; }
+    if (pick === c) return this.around(z.p, T.p);
+    return at(pick);
   }
   // ===== движение зомби по городу =====
   around(a, t) {
@@ -365,6 +430,7 @@ export class World {
       if (this.toSpawn > 0) { this.spAcc += this.spRate * dt; const cap = 120 + 30 * this.players.length; while (this.spAcc >= 1 && this.toSpawn > 0 && this.zs.size < cap) { this.spAcc--; if (this.spawnZ(zPickType(this.wave, this.rnd, this.waveSpawned || 0))) { this.toSpawn--; this.waveSpawned = (this.waveSpawned || 0) + 1; } } }
       else if (!this.zs.size) { this.phase = 0; this.timerT = t + ZBREAK; this.sendAll({ t: 'clear', w: this.wave }); }
     }
+    if (this.grens && this.grens.length) this.stepG(t);
     if (this.later.length) { const now_ = this.later.filter(l => l[0] <= t); this.later = this.later.filter(l => l[0] > t); for (const [, o, by] of now_) this.objHurt(o, by); }
     if (this.tick % (5 * TICK) === 0) for (const o of this.objs) { if (!o.fixT || t < o.fixT) continue; if (this.players.some(p => dist(p.p, o.p) < o.rad + PR + 4)) continue;
       o.fixT = 0; o.hp = OT[o.type].hp; if (o.dead) { o.dead = false; this.sendAll({ t: 'rv', id: o.id }); } if (o.burnt || o.smoke) { o.burnt = o.smoke = 0; this.sendAll({ t: 'ob', id: o.id, s: 0 }); } }
@@ -399,7 +465,7 @@ export class World {
         // видит: на улице ~13 м, человека в доме — только вблизи; последние на волне и босс охотятся всегда
         if (z.tg && bd < (z.tg.bi >= 0 && z.bi !== z.tg.bi ? 240 : 460)) z.awT = Math.max(z.awT, t + 12); }
       if (hunt) z.awT = Math.max(z.awT, t + 5);
-      const T = z.tg; z.atk = 0; if (!T) continue;
+      const lureOn = z.lureT > t && z.lure, T = lureOn ? z.lure : z.tg; z.atk = 0; if (!T) continue;
       if (z.awT < t) { this.wander(z, dt, tc); this.zPush(z, G); continue; } // не знает о людях — бродит
       // ломится в окна дома, где прячется цель: бьёт стёкла
       if (T.bi >= 0 && z.bi < 0 && this.tick % 8 === z.id % 8 && dist(z.p, T.p) < 420) for (const o of nearObjs(this.objs, z.p, z.r + 34)) if (o.win && !o.broken && !o.dead && o.bid === T.bi) { o.broken = 1; this.sendAll({ t: 'gl', id: o.id }); z.atk = 1; z.idle = 0; break; }
@@ -412,7 +478,7 @@ export class World {
       const d = dist(T.p, z.p), reach = support ? 105 : z.r + PR + 5;
       if (d > reach) {
         z.backKickAt = 0;
-        const goal = d < 60 && (z.bi === T.bi) ? T.p : this.zGoal(z, T.p, T.bi);
+        const goal = d < 60 && (z.bi === T.bi) ? T.p : z.bi < 0 && T.bi < 0 ? this.flowGoal(z, T, d) : this.zGoal(z, T.p, T.bi);
         let dir = norm(sub(goal, z.p)); if (z.stuck > 0) { dir = norm(add(dir, perp(dir), z.side * 1.4)); z.stuck--; }
         const sp = z.sp * (z.lost & 4 && !ZT[z.ty].low ? .35 : 1) * (z.rgT > t ? 1.35 : 1) * (z.burn > 0 ? 1.2 : 1) * (z.air > 0 ? .6 : 1) * (z.stag > 0 ? .3 : 1), want = add(z.p, dir, sp * dt);
         const np = this.zCollide(z, want);
@@ -424,7 +490,7 @@ export class World {
         z.stT = Math.max(0, (z.stT || 0) - dt * .5);
         if (this.tick % 100 === z.id % 100) { z.noProg = d >= (z.lastD || 1e9) - 25 ? (z.noProg || 0) + 1 : 0; z.lastD = d; } // не приближается 10 с (застрял у забора) — заходит с другой стороны
         if ((z.noProg >= 2 || z.stT > 8) && d > 220) { const q = this.spawnPoint(); if (q) { z.p = q; z.stT = 0; z.noProg = 0; z.lastD = 1e9; z.entry = null; } }
-      } else if (!support) {
+      } else if (lureOn) { z.atk = 0; } else if (!support) {
         z.atk = 1; z.atkT -= dt;
         const backKick = z.ty === 1 && raiderBackKick(z.id) && !(z.lost & 4);
         if (backKick && !z.backKickAt && z.atkT <= 0) z.backKickAt = t + .32;
